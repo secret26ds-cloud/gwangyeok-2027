@@ -96,10 +96,16 @@ src/
 
 ## 배포
 
-GitHub Pages: `https://secret26ds-cloud.github.io/gwangyeok-2027/`
+**라이브: https://secret26ds-cloud.github.io/gwangyeok-2027/** (GitHub Pages, `gh-pages` 브랜치 루트)
 
 `vite.config.ts`의 `base`가 `/gwangyeok-2027/`로 고정되어 있습니다. 다른 경로에 올릴 때는 `base`를 바꾸고 다시 빌드하세요.
-`gh-pages` 브랜치 루트에 `dist/` 내용을 커밋하는 방식으로 배포합니다.
+`gh-pages` 브랜치 루트에 `dist/` 내용을 커밋하는 방식으로 배포합니다. `scripts/deploy-pages.sh`가 이 과정을 자동화합니다.
+
+```bash
+./scripts/deploy-pages.sh secret26ds-cloud/gwangyeok-2027
+```
+
+> 이 환경에서는 Pickle의 GitHub App 토큰에 `pages` 권한이 없어 Pages 활성화 API가 403을 반환합니다. 저장소에 `gh-pages`가 푸시되면 GitHub가 자동으로 Pages를 켜는 경우가 있고, 아니면 저장소 Settings → Pages에서 Branch `gh-pages` / `(root)`를 한 번 지정해야 합니다.
 
 ## 밸런스 메모 (1차 구현)
 
