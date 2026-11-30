@@ -821,6 +821,12 @@ export function runMonthly(game: GameState) {
     1.5 + region.support[player.partyId] / 10 + (party?.organization ?? 40) / 50 - (party?.corruption ?? 20) / 50;
   player.politicalCapital = clamp(player.politicalCapital + gain + (region.modifiers.some((m) => m.id === 'bg-activist') ? 2 : 0), 0, 100);
 
+  // 당내 지지도 완만한 회복 — 시장 지지율과 청렴도에 따라 당 안에서의 입지가 회복된다
+  if (party) {
+    const fTarget = clamp(50 + (player.approval - 45) * 0.3 + (party.corruption < 40 ? 6 : 0), 25, 80);
+    party.factionSupport = clamp(party.factionSupport + clamp(0.15 * (fTarget - party.factionSupport), -1, 1.2), 0, 100);
+  }
+
   // 성과 점수
   updatePerformance(game, region);
 
@@ -1563,6 +1569,23 @@ export function outlawAction(game: GameState, action: string): { ok: boolean; me
   }
   addNews(game, 'politics', `[야인] ${game.player.name}, ${a.label}. 지지율 상승.`);
   return { ok: true, message: `${a.label} 완료 (+${a.support}%p)` };
+}
+
+/**
+ * 당 쇄신 — 현직·야인 모두 쓸 수 있는 당무 액션.
+ * 당 자금을 써서 당내 지지도를 올리고 부패도를 낮춘다 (스캔들·낙선으로 떨어진 당내 지지도 회복 수단).
+ */
+export function reformParty(game: GameState): { ok: boolean; message: string } {
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  const cd = game.policyCooldowns['reform'] ?? 0;
+  if (cd > game.absoluteDay) return { ok: false, message: `다음 쇄신까지 ${cd - game.absoluteDay}일` };
+  if (party.funds < 30) return { ok: false, message: `당 자금 부족 (30억 필요 · 보유 ${Math.round(party.funds)}억)` };
+  party.funds = Math.round((party.funds - 30) * 10) / 10;
+  party.factionSupport = clamp(party.factionSupport + 8, 0, 100);
+  party.corruption = clamp(party.corruption - 2, 0, 100);
+  game.policyCooldowns['reform'] = game.absoluteDay + 120;
+  addNews(game, 'politics', `[당무] ${party.name}, 당 쇄신 단행 — 당내 지지도 ${Math.round(party.factionSupport)}%.`);
+  return { ok: true, message: `당 쇄신 완료 (당내 +8 → ${Math.round(party.factionSupport)}%, 부패 -2)` };
 }
 
 export function presidentAction(game: GameState, policyId: string, regionId?: string): { ok: boolean; message: string } {

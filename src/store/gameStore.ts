@@ -10,6 +10,7 @@ import {
   fundCampaign,
   outlawAction,
   presidentAction,
+  reformParty,
   reshuffleHand,
   resolvePending,
   setupGame,
@@ -54,6 +55,7 @@ interface GameStore {
   run: () => void;
   outlaw: (action: string) => void;
   president: (policyId: string, regionId?: string) => void;
+  reformParty: () => void;
   showToast: (message: string) => void;
   dismissToast: () => void;
   quit: () => void;
@@ -227,6 +229,14 @@ export const useGame = create<GameStore>((set, get) => ({
     const game = get().game;
     if (!game) return;
     const res = presidentAction(game, policyId, regionId);
+    get().showToast(res.message);
+    set({ tick: get().tick + 1 });
+  },
+
+  reformParty: () => {
+    const game = get().game;
+    if (!game) return;
+    const res = reformParty(game);
     get().showToast(res.message);
     set({ tick: get().tick + 1 });
   },

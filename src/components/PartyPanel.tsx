@@ -9,6 +9,7 @@ import { Bar, Button, Chip, Panel, cx, fmt } from './ui';
 
 export function PartyPanel({ game }: { game: GameState }) {
   const outset = useGame((s) => s.outlaw);
+  const reform = useGame((s) => s.reformParty);
   const president = useGame((s) => s.president);
   const showToast = useGame((s) => s.showToast);
   const [target, setTarget] = useState(game.player.regionId);
@@ -64,9 +65,12 @@ export function PartyPanel({ game }: { game: GameState }) {
           <Button onClick={() => fundraise('corp')} className="text-[10px]">
             기업 후원 +80억 (부패 +5)
           </Button>
+          <Button onClick={reform} className="text-[10px]">
+            당 쇄신 (당내 +8, 부패 -2 · 30억)
+          </Button>
           {!region.isPlayer && (
             <Button onClick={() => outset('reform')} className="text-[10px]">
-              당 쇄신 (당내 +8, 부패 -2)
+              야인 당 쇄신 (무료 · 당내 +8)
             </Button>
           )}
           {fundraiseCd > game.absoluteDay && <span className="text-[10px] text-slate-500">모금 쿨다운 {fundraiseCd - game.absoluteDay}일</span>}
