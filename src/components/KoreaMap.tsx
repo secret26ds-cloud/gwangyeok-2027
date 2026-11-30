@@ -19,7 +19,7 @@ export function KoreaMap({
 
   return (
     <div className="relative h-full w-full">
-      <svg viewBox="0 0 620 800" className="h-full w-full select-none" role="img" aria-label="대한민국 14개 권역 지도">
+      <svg viewBox="70 25 540 730" className="h-full w-full select-none" role="img" aria-label="대한민국 14개 권역 지도">
         <defs>
           <radialGradient id="mapGlow" cx="50%" cy="40%" r="70%">
             <stop offset="0%" stopColor="#1E3A8A" stopOpacity="0.45" />
@@ -58,7 +58,7 @@ export function KoreaMap({
             stroke="#38BDF855"
             strokeDasharray="5 5"
           />
-          <text x={ULLEUNG_INSET.x + 8} y={ULLEUNG_INSET.y + 14} fontSize="9" fill="#7DD3FC">
+          <text x={ULLEUNG_INSET.x + 10} y={ULLEUNG_INSET.y + 17} fontSize="12" fill="#7DD3FC">
             울릉·독도
           </text>
         </g>
@@ -89,18 +89,18 @@ export function KoreaMap({
               {shape.small ? (
                 <g pointerEvents="none">
                   <rect
-                    x={shape.labelX - ((def?.short.length ?? 2) * 5.6 + 6)}
-                    y={shape.labelY - 7}
-                    width={(def?.short.length ?? 2) * 11.2 + 12}
-                    height={14}
-                    rx={7}
+                    x={shape.labelX - ((def?.short.length ?? 2) * 7 + 10)}
+                    y={shape.labelY - 11}
+                    width={(def?.short.length ?? 2) * 14 + 20}
+                    height={22}
+                    rx={11}
                     fill="#0B1220"
                     fillOpacity={0.82}
                     stroke={isSelected ? '#FDE68A' : color}
                     strokeOpacity={0.75}
                     strokeWidth={1}
                   />
-                  <text x={shape.labelX} y={shape.labelY + 4} textAnchor="middle" fontSize={9} fontWeight={800} fill="#F8FAFC">
+                  <text x={shape.labelX} y={shape.labelY + 5} textAnchor="middle" fontSize={14} fontWeight={800} fill="#F8FAFC">
                     {def?.short ?? shape.id}
                   </text>
                 </g>
@@ -109,7 +109,7 @@ export function KoreaMap({
                   x={shape.labelX}
                   y={shape.labelY}
                   textAnchor="middle"
-                  fontSize={shape.labelSize ?? 13}
+                  fontSize={shape.labelSize ?? 19}
                   fontWeight={isSelected || isPlayer ? 800 : 600}
                   fill="#F8FAFC"
                   pointerEvents="none"
@@ -121,9 +121,9 @@ export function KoreaMap({
               {!shape.small && (
                 <text
                   x={shape.labelX}
-                  y={shape.labelY + 14}
+                  y={shape.labelY + 18}
                   textAnchor="middle"
-                  fontSize="9"
+                  fontSize="12"
                   fill="#E2E8F0"
                   opacity="0.8"
                   pointerEvents="none"
@@ -152,7 +152,7 @@ export function KoreaMap({
         {/* 독도 표식은 인셋 제목으로 대체 */}
 
         {!compact && (
-          <text x="30" y="770" fontSize="11" fill="#64748B">
+          <text x="90" y="740" fontSize="13" fill="#64748B">
             색상 = 집권 정당 · 노란 테두리 = 내 도시
           </text>
         )}
