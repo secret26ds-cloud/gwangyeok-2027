@@ -169,6 +169,17 @@ export function taxMultiplier(r: RegionState): number {
   return m;
 }
 
+/**
+ * 경제지수 → 세수 계수. 지수가 125를 넘으면 세수 증가가 둔해진다(한계세수 체감).
+ * 장기 순방위에서 도시가 부유해질수록 흑자가 무한정 커지는 것을 막는다.
+ */
+export function taxBaseFactor(r: RegionState): number {
+  const raw = r.economy / 100;
+  const cap = BALANCE.finance.taxEconomyCap;
+  if (raw <= cap) return raw;
+  return cap + (raw - cap) * 0.35;
+}
+
 export function corruptionPenalty(corruption: number): { tax: number; build: number; chaos: number; support: number } {
   if (corruption < 20) return { tax: -0.02, build: -0.05, chaos: -2, support: 0.3 };
   if (corruption < 40) return { tax: 0, build: 0, chaos: 0, support: 0 };
@@ -216,9 +227,9 @@ export function computeIncome(game: GameState, r: RegionState): IncomeParts {
   const cycle = clamp(0.62 + 0.38 * (w.economy / 100), 0.55, 1.4);
   const jobsFactor = 1 - 0.03 * Math.max(0, ue - 4.2);
   const chaosFactor = 1 - 0.004 * Math.max(0, r.chaos - 25);
-  const noise = 0.97 + 0.06 * new Rng(hashSeed(game.seed, game.absoluteDay, 63)).next();
+  const noise = 0.98 + 0.04 * new Rng(hashSeed(game.seed, game.absoluteDay, 63)).next();
   const tax =
-    r.pop * BALANCE.finance.taxPerPop * (r.economy / 100) * taxMultiplier(r) * (1 - pen.tax) * bgBonus *
+    r.pop * BALANCE.finance.taxPerPop * taxBaseFactor(r) * taxMultiplier(r) * (1 - pen.tax) * bgBonus *
     (r.modifiers.some((m) => m.id === 'P25') ? 1.02 : 1) *
     cycle * jobsFactor * chaosFactor * noise;
 

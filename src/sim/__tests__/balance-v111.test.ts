@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeGame, runDays } from './helpers';
-import { computeCost, computeIncome } from '../economy';
+import { computeCost, computeIncome, taxBaseFactor } from '../economy';
 import { firePolicy, startConstruction } from '../engine';
 import { REGION_DEFS } from '../../data/regions';
 
@@ -29,6 +29,27 @@ describe('v1.1.1 재정 밸런스', () => {
     }
   });
 
+  it('시드가 달라도 서울·부산·경기·울릉은 흑자로 시작한다', () => {
+    for (const seed of [1, 99, 777, 31337]) {
+      for (const rid of FOUR) {
+        const game = makeGame({ regionId: rid, seed });
+        expect(net(game, rid), `${rid} seed ${seed}`).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it('경제지수 상한으로 장기 세수 폭주를 막는다', () => {
+    const game = makeGame({ regionId: 'seoul', seed: 42 });
+    const r = game.regions.find((x) => x.id === 'seoul')!;
+    expect(taxBaseFactor(r)).toBeCloseTo(r.economy / 100, 5);
+    r.economy = 137;
+    const capped = taxBaseFactor(r);
+    expect(capped).toBeLessThan(1.37);
+    expect(capped).toBeGreaterThan(1.25);
+    r.economy = 125;
+    expect(taxBaseFactor(r)).toBeCloseTo(1.25, 5);
+  });
+
   it('무행동 4년(서울·부산·경기·울릉)도 완만한 흑자~보합을 유지한다', () => {
     for (const rid of FOUR) {
       const game = makeGame({ regionId: rid, seed: 2027 });
@@ -37,8 +58,9 @@ describe('v1.1.1 재정 밸런스', () => {
       runDays(game, 1440);
       const nets: number[] = [];
       const n = r.monthlyIncome - r.monthlyCost;
-      // 4년차 월수지가 만성 적자로 뒤집히지 않는다
+      // 4년차 월수지가 만성 적자로 뒤집히지 않고, 장기 흑자 폭주도 없다
       expect(n, `${rid} 4년차 순수지`).toBeGreaterThanOrEqual(0);
+      expect(n, `${rid} 4년차 순수지`).toBeLessThan(80);
       nets.push(n);
       // 현금이 무한정 쌓이지도 않는다 (긴장감 유지)
       expect(r.cash, `${rid} 현금`).toBeLessThan(startCash + 1500);

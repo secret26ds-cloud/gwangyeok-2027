@@ -18,7 +18,7 @@ export const BALANCE = {
     /** 건물 레벨 1단계당 유지비 증가 (레벨3 = 2.9배 → 2.5배) */
     upkeepLevelStep: 0.75,
     /** 지방세 대비 행정·복지 필수 지출 비율 */
-    adminRate: 0.12,
+    adminRate: 0.115,
     /** 정책 카드 월 지출 계수 */
     policyCoef: 0.9,
     /** 고정 억 단위 정책비를 권역 세입 규모에 맞춰 보정하는 배율 범위 */
@@ -27,6 +27,8 @@ export const BALANCE = {
     policyScaleMax: 1.0,
     /** 해마다 오르는 인건비·행정비 상승률 (v1.1.1: 3% → 2%) */
     wageGrowthPerYear: 0.02,
+    /** 경제지수 세수 계수 상한 — 초과분은 35%만 반영 (장기 흑자 폭주 방지) */
+    taxEconomyCap: 1.25,
     corruptionTaxMax: 0.15,
     minSubsidyPop: 5,
     minSubsidy: 15,
