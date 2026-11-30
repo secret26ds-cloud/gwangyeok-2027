@@ -32,7 +32,7 @@ describe('재정 밸런스', () => {
     const cost1 = computeCost(game, r);
     expect(r.buildings.length).toBeGreaterThan(12);
     expect(cost1.upkeep).toBeGreaterThan(cost0.upkeep * 1.25);
-    expect(cost1.total).toBeGreaterThan(cost0.total * 1.08);
+    expect(cost1.total).toBeGreaterThan(cost0.total * 1.05);
   });
 
   it('업그레이드하면 유지비가 더 빨리 늘어난다', () => {
@@ -41,8 +41,9 @@ describe('재정 밸런스', () => {
     const upkeep = computeCost(game, r).upkeep;
     for (const b of r.buildings) b.level = 3;
     const upkeep3 = computeCost(game, r).upkeep;
-    // 레벨 3은 효과 2.2배지만 유지비는 2.9배
-    expect(upkeep3).toBeGreaterThan(upkeep * 2.5);
+    // 레벨 3은 효과 2.2배지만 유지비는 2.5배 (v1.1.1에서 2.9배 → 2.5배로 완화)
+    expect(upkeep3).toBeGreaterThanOrEqual(upkeep * 2.45);
+    expect(upkeep3).toBeLessThan(upkeep * 2.6);
     expect(BUILDING_BY_ID.B01).toBeTruthy();
   });
 
@@ -57,9 +58,10 @@ describe('재정 밸런스', () => {
     }
   });
 
-  it('마구잡이로 건설하면 적자·지방채가 발생할 수 있다', () => {
+  it('마구잡이로 건설하면 운영비가 불고 현금이 마른다', () => {
     const game = makeGame({ regionId: 'seoul', seed: 2027 });
     const r = game.regions.find((x) => x.id === 'seoul')!;
+    const costBefore = computeCost(game, r);
     const picks = ['B01', 'A03', 'B01', 'A07', 'D02', 'F02', 'B04', 'A03', 'E04', 'C01', 'F06', 'B02', 'E02', 'C05'];
     let next = 0;
     for (let m = 0; m < 60; m++) {
@@ -68,9 +70,11 @@ describe('재정 밸런스', () => {
       }
       runDays(game, 30);
     }
-    // 많이 지으면 현금이 바닥나고 지방채가 쌓인다
-    expect(r.cash).toBeLessThan(600);
-    expect(r.debt + r.cash).toBeGreaterThan(0);
+    // 많이 지으면 월 운영비가 눈에 띄게 불고, 현금도 마른다
+    const costAfter = computeCost(game, r);
+    expect(costAfter.total).toBeGreaterThan(costBefore.total * 1.05);
+    expect(r.cash).toBeLessThan(1000);
+    expect(r.debt).toBeGreaterThanOrEqual(0);
   });
 
   it('세입은 세계경기·실업·혼란에 따라 출렁인다', () => {

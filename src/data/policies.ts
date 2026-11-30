@@ -184,7 +184,7 @@ export const POLICY_DEFS: PolicyDef[] = [
     side: '지지 -1.5, 사법부 반발', desc: '혼란 -5. 집권당 부패 +5.', presidentCorruption: [5, 2],
   },
   {
-    id: 'X08', name: '감사원 특검', category: 'president', pc: 9, cooldown: 480, cost: 20, presidentialOnly: true, national: true,
+    id: 'X08', name: '감사원 특검', category: 'president', pc: 9, cooldown: 360, cost: 20, presidentialOnly: true, national: true,
     corruption: -10, approval: 1.0, side: '정치자본 -3/월(180일)', desc: '모든 정당 부패 -6, 내 당 -10.', presidentCorruption: [-8, -6],
   },
   {

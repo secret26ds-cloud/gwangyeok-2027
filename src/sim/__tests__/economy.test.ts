@@ -35,7 +35,10 @@ describe('경제·재정 공식', () => {
     const game = makeGame({ regionId: 'seoul' });
     const seoul = game.regions.find((r) => r.id === 'seoul')!;
     const c = computeCost(game, seoul);
-    const expected = seoul.pop * BALANCE.finance.staffPerPop * (1 + seoul.pop / BALANCE.finance.staffScalePop);
+    const expected =
+      seoul.pop *
+      BALANCE.finance.staffPerPop *
+      (1 + Math.pow(seoul.pop / BALANCE.finance.staffScalePop, BALANCE.finance.staffScaleExp));
     expect(c.staff).toBeCloseTo(expected, 0);
     expect(c.upkeep).toBeGreaterThan(0);
     expect(c.admin).toBeGreaterThan(0);

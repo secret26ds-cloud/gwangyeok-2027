@@ -170,6 +170,35 @@ export const CITIZEN_EVENTS: CitizenEventDef[] = [
       { label: '백지화', desc: '환경 +4, 관광 -2, 지지 +1.0', effect: { env: 4, tourism: -2, approval: 1.0 } },
     ],
   },
+  // ── v1.2 한반도 접경·안보 이벤트 ───────────────────────────
+  {
+    id: 'C25', name: '접경지역 군사훈련 소음 갈등', condition: { tags: ['접경'] }, weight: 1.2,
+    choices: [
+      { label: '방음·이주 지원', desc: '재정 -25억, 지지 +1.0, 행복 +1', effect: { cash: -25, approval: 1.0, happiness: 1 } },
+      { label: '훈련 우선', desc: '지지 -1.8, 치안 +2', effect: { approval: -1.8, safety: 2 } },
+    ],
+  },
+  {
+    id: 'C26', name: '오물풍선 · GPS 교란', condition: { tags: ['접경', '수도권', '서해안'] }, weight: 1.3,
+    choices: [
+      { label: '긴급 대응', desc: '재정 -15억, 혼란 -3, 지지 +0.6', effect: { cash: -15, chaos: -3, approval: 0.6 } },
+      { label: '무시', desc: '혼란 +5, 지지 -1.5', effect: { chaos: 5, approval: -1.5 } },
+    ],
+  },
+  {
+    id: 'C27', name: '탈북민 정착 지원 요청', condition: { tags: ['접경', '수도권'] }, weight: 0.8,
+    choices: [
+      { label: '정착 지원 확대', desc: '재정 -20억, 지지 +0.8, 행복 +1', effect: { cash: -20, approval: 0.8, happiness: 1 } },
+      { label: '최소 지원', desc: '지지 -1.0, 혼란 +2', effect: { approval: -1.0, chaos: 2 } },
+    ],
+  },
+  {
+    id: 'C28', name: '북한 어선 표류 · 구조', condition: { tags: ['서해안', '도서'] }, weight: 0.7,
+    choices: [
+      { label: '인도적 구조', desc: '재정 -10억, 지지 +1.2', effect: { cash: -10, approval: 1.2 } },
+      { label: '원칙대로 송환', desc: '지지 -0.6, 혼란 +1', effect: { approval: -0.6, chaos: 1 } },
+    ],
+  },
 ];
 
 export const CITIZEN_EVENT_BY_ID: Record<string, CitizenEventDef> = Object.fromEntries(

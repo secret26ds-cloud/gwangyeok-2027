@@ -115,24 +115,35 @@ export function PartyPanel({ game }: { game: GameState }) {
             </select>
           </div>
           <div className="grid gap-1.5 sm:grid-cols-2">
-            {presidentCards.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  const res = president(c.id, target);
-                  void res;
-                }}
-                className="rounded-xl border border-white/10 bg-white/5 p-2 text-left hover:border-amber-400/60"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-bold text-slate-100">{c.name}</span>
-                  <span className="text-[10px] text-amber-300">PC {c.pc}</span>
-                </div>
-                <div className="text-[10px] text-slate-400">{c.desc}</div>
-                <div className="text-[9px] text-red-300/70">{c.side}</div>
-              </button>
-            ))}
+            {presidentCards.map((c) => {
+              const cd = Math.max(0, (game.policyCooldowns[c.id] ?? 0) - game.absoluteDay);
+              const locked = cd > 0;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    const res = president(c.id, target);
+                    void res;
+                  }}
+                  className={cx(
+                    'rounded-xl border border-white/10 bg-white/5 p-2 text-left transition',
+                    locked ? 'cursor-not-allowed opacity-45' : 'hover:border-amber-400/60',
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-slate-100">{c.name}</span>
+                    <span className="text-[10px] text-amber-300">PC {c.pc}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">{c.desc}</div>
+                  <div className="text-[9px] text-red-300/70">{c.side}</div>
+                  <div className={cx('mt-0.5 text-[9px]', locked ? 'font-semibold text-amber-300' : 'text-slate-500')}>
+                    {locked ? `쿨다운 ${cd}일 남음` : `사용 가능 · 쿨다운 ${c.cooldown}일`}
+                  </div>
+                </button>
+              );
+            })}
           </div>
           <p className="mt-2 text-[10px] text-slate-500">
             대통령 행보는 집권당 부패도를 올리고 야당을 낮추는 식으로 각 당에 비대칭적으로 작용합니다.

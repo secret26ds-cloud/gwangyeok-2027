@@ -7,17 +7,26 @@ export const BALANCE = {
   converge: { economy: 0.12, safety: 0.15, env: 0.12, chaos: 0.15, happiness: 0.12, tourism: 0.1 },
   finance: {
     taxPerPop: 0.42,
-    staffPerPop: 0.32,
-    /** 도시 규모의 불경제 — 인구가 많을수록 1인당 행정비가 높아진다 */
-    staffScalePop: 9000,
+    /** 1인당 인건비 */
+    staffPerPop: 0.315,
+    /** 도시 규모의 불경제 — 인구가 많을수록 1인당 행정비가 가파르게 높아진다 */
+    staffScalePop: 2900,
+    /** 규모 불경제 곡선 지수 (1이면 선형, 클수록 대도시 부담이 급해진다) */
+    staffScaleExp: 1.85,
     /** 건물 유지비 계수 */
     upkeepCoef: 1.25,
+    /** 건물 레벨 1단계당 유지비 증가 (레벨3 = 2.9배 → 2.5배) */
+    upkeepLevelStep: 0.75,
     /** 지방세 대비 행정·복지 필수 지출 비율 */
-    adminRate: 0.13,
+    adminRate: 0.12,
     /** 정책 카드 월 지출 계수 */
-    policyCoef: 1.4,
-    /** 해마다 오르는 인건비·행정비 상승률 */
-    wageGrowthPerYear: 0.03,
+    policyCoef: 0.9,
+    /** 고정 억 단위 정책비를 권역 세입 규모에 맞춰 보정하는 배율 범위 */
+    policyScaleDiv: 450,
+    policyScaleMin: 0.32,
+    policyScaleMax: 1.0,
+    /** 해마다 오르는 인건비·행정비 상승률 (v1.1.1: 3% → 2%) */
+    wageGrowthPerYear: 0.02,
     corruptionTaxMax: 0.15,
     minSubsidyPop: 5,
     minSubsidy: 15,

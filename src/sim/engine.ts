@@ -338,6 +338,7 @@ export function setupGame(opts: StartOptions): GameState {
     achievements: [],
     ended: false,
     stats: { buildingsBuilt: 0, companiesAttracted: 0, scandals: 0, monthsDeficit: 0, fraudTriggered: 0 },
+    crisis: { months: 0, severity: 0, lastAttemptDay: -9999, attempts: 0, survived: 0, removed: 0 },
     autoPauseRules: {
       decisions: true,
       company: true,
@@ -432,6 +433,7 @@ export function reshuffleHand(game: GameState, n = 3) {
  */
 export function migrateGame(game: GameState) {
   normalizeHand(game);
+  game.crisis = game.crisis ?? { months: 0, severity: 0, lastAttemptDay: -9999, attempts: 0, survived: 0, removed: 0 };
   for (const r of game.regions) {
     const cp = r.costParts ?? ({} as RegionState['costParts']);
     r.costParts = {
@@ -614,19 +616,27 @@ export function activateWorldEvent(game: GameState, id: string) {
   const months = Math.max(1, def.days / 30);
   for (const r of game.regions) {
     const tags = REGION_BY_ID[r.defId].tags;
-    let mult = 0;
+    // 태그 배율 — 수혜 태그는 효과를 키우고, 피해 태그는 부호를 뒤집어 손실로 만든다.
+    let boost = 0;
+    let harm = 0;
     for (const [tag, m] of Object.entries(def.benefitTags)) {
-      if (tag === '*' || tags.includes(tag)) mult = Math.max(mult, m);
+      if (tag === '*' || tags.includes(tag)) boost = Math.max(boost, m);
     }
     for (const [tag, m] of Object.entries(def.harmTags)) {
-      if (tag === '*' || tags.includes(tag)) mult = Math.min(mult === 0 ? -m : mult, -m);
+      if (tag === '*' || tags.includes(tag)) harm = Math.max(harm, m);
     }
+    const scaled = (base: number) => {
+      const net = boost - harm;
+      if (net > 0.001) return Math.abs(base) * net;
+      if (net < -0.001) return -Math.abs(base) * Math.abs(net);
+      return base * 0.6;
+    };
     if (def.regionEconomy) {
       r.modifiers.push({
         id: `we-${id}`,
         label: def.name,
         daysLeft: def.days,
-        effect: { economy: (def.regionEconomy * (mult === 0 ? 0.6 : mult)) / months },
+        effect: { economy: scaled(def.regionEconomy) / months },
         source: 'world',
       });
     }
@@ -635,7 +645,7 @@ export function activateWorldEvent(game: GameState, id: string) {
         id: `wet-${id}`,
         label: def.name,
         daysLeft: def.days,
-        effect: { tourism: def.regionTourism / months },
+        effect: { tourism: scaled(def.regionTourism) / months },
         source: 'world',
       });
     }
@@ -781,6 +791,11 @@ export function runMonthly(game: GameState) {
 
   // ⑤ 부패도
   updateCorruption(game);
+
+  // ⑤-2 재정·부패·도시 파탄 위기 → 지지율 압박과 탄핵/불신임
+  const crisis = evaluateCrisis(game);
+  applyCrisisPressure(game, crisis);
+  maybeImpeachment(game, crisis);
 
   // ⑥ 스캔들
   maybeScandal(game, rng);
@@ -940,11 +955,183 @@ export function updateSupport(game: GameState) {
     0.25 * (pr.economy - pr.base.economy) -
     0.3 * (pr.chaos - pr.base.chaos) +
     (game.player.isIncumbent ? 6 : 0) +
-    game.player.trust * 0.2;
+    game.player.trust * 0.2 -
+    // 재정·부패·도시 파탄 위기는 지지율의 목표값 자체를 끌어내린다
+    evaluateCrisis(game).severity * 5;
   const step = clamp(0.18 * (target - game.player.approval), -2.5, 2.5);
   game.player.approval = clamp(game.player.approval + step, 3, 95);
   pr.mayor.approval = game.player.approval;
   void party;
+}
+
+// ─────────────────────────────────────────────────────────────
+// v1.2 — 재정·부패·도시 파탄 위기와 탄핵/불신임
+// ─────────────────────────────────────────────────────────────
+
+export interface CrisisInfo {
+  /** 0=정상, 1=주의, 2=위기, 3=파탄 */
+  severity: number;
+  reasons: string[];
+  /** 불신임 투표 통과 위험 (0~1) */
+  risk: number;
+}
+
+/** 핵심 인프라(도로·전력·수도) 평균 */
+export function coreInfraScore(r: RegionState): number {
+  return (r.infra.road + r.infra.power + r.infra.water) / 3;
+}
+
+/** 도시 기능이 무너졌는지 — 건물이 없거나, 핵심 인프라가 바닥이거나, 주거가 인구를 크게 못 받치는 상태 */
+export function isCityCollapsed(r: RegionState): boolean {
+  return r.buildings.length === 0 || coreInfraScore(r) <= 1.2 || r.housing < r.pop * 0.75;
+}
+
+/** 부채·부패·혼란·도시 파탄을 점수화해 위기 단계를 산정한다 */
+export function evaluateCrisis(game: GameState): CrisisInfo {
+  const r = game.regions.find((x) => x.id === game.player.regionId)!;
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  const reasons: string[] = [];
+  let score = 0;
+
+  if (r.debt >= 6000) {
+    reasons.push(`부채 ${Math.round(r.debt)}억`);
+    score += 2;
+  } else if (r.debt >= 3000) {
+    reasons.push(`부채 ${Math.round(r.debt)}억`);
+    score += 1.5;
+  } else if (r.debt >= 1500 && r.debt > r.monthlyIncome * 12) {
+    reasons.push(`부채 ${Math.round(r.debt)}억`);
+    score += 0.5;
+  }
+
+  if (r.credit === 'D') {
+    reasons.push('신용 D');
+    score += 2;
+  } else if (r.credit === 'CC' || r.credit === 'CCC') {
+    reasons.push(`신용 ${r.credit}`);
+    score += 1;
+  }
+
+  if (party.corruption >= 80) {
+    reasons.push(`부패 ${party.corruption.toFixed(0)}`);
+    score += 2;
+  } else if (party.corruption >= 65) {
+    score += 0.5;
+  }
+
+  if (r.chaos >= 70) {
+    reasons.push(`혼란 ${r.chaos.toFixed(0)}`);
+    score += 1;
+  } else if (r.chaos >= 55) {
+    score += 0.5;
+  }
+
+  if (isCityCollapsed(r)) {
+    reasons.push('도시 기능 마비');
+    score += 1.5;
+  }
+
+  const severity = score >= 4.5 ? 3 : score >= 2.5 ? 2 : score >= 1 ? 1 : 0;
+  const base =
+    0.3 +
+    0.015 * Math.max(0, 80 - game.player.approval) +
+    0.01 * Math.max(0, party.corruption - 60) +
+    Math.min(0.25, r.debt / 12000) +
+    Math.min(0.15, Math.max(0, r.chaos - 60) / 200);
+  return { severity, reasons, risk: clamp(base, 0.2, 0.9) };
+}
+
+/** 매달 위기 단계에 따라 지지율·당 지지율을 끌어내린다 */
+function applyCrisisPressure(game: GameState, info: CrisisInfo) {
+  const r = game.regions.find((x) => x.id === game.player.regionId)!;
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  game.crisis.severity = info.severity;
+  if (info.severity === 0 || (!game.player.isIncumbent && !game.player.isPresident)) {
+    game.crisis.months = 0;
+    return;
+  }
+  game.crisis.months += 1;
+  const drop = info.severity === 3 ? 9 : info.severity === 2 ? 5 : 2;
+  game.player.approval = clamp(game.player.approval - drop, 3, 95);
+  r.mayor.approval = game.player.approval;
+  if (r.support[party.id] !== undefined) {
+    r.support[party.id] = Math.max(0.3, r.support[party.id] - drop * 0.6);
+  }
+  if (game.crisis.months === 1 || game.crisis.months % 3 === 0) {
+    addNews(
+      game,
+      'bad',
+      `[위기] ${info.reasons.join(' · ') || '재정 악화'} — 월 지지율 -${drop}%p. 조치가 없으면 탄핵 소추로 이어집니다.`,
+    );
+  }
+}
+
+/** 탄핵 소추/불신임 투표 발동 조건을 판정하고 이벤트를 띄운다 */
+function maybeImpeachment(game: GameState, info: CrisisInfo) {
+  if (!game.player.isIncumbent && !game.player.isPresident) return;
+  if (game.pending.some((p) => p.kind === 'impeach')) return;
+  if (game.absoluteDay - game.crisis.lastAttemptDay < 300) return;
+  const r = game.regions.find((x) => x.id === game.player.regionId)!;
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  const approval = game.player.approval;
+  const severe =
+    (party.corruption >= 80 && approval < 25) ||
+    (r.debt >= 3000 && r.chaos >= 55) ||
+    (r.credit === 'D' && approval < 40) ||
+    (info.severity >= 3 && approval < 35);
+  if (!severe) return;
+
+  game.crisis.lastAttemptDay = game.absoluteDay;
+  game.crisis.attempts += 1;
+  const riskPct = Math.round(info.risk * 100);
+  game.pending.push({
+    uid: `im-${game.absoluteDay}`,
+    kind: 'impeach',
+    defId: 'impeach',
+    title: '탄핵 소추 · 불신임 투표',
+    body:
+      `국회가 ${party.name} 대표에 대한 탄핵 소토를 발의했습니다. ` +
+      `${info.reasons.join(' · ')} 상태가 방치됐다는 것이 이유입니다. ` +
+      `현재 지지율 ${approval.toFixed(1)}% · 통과 위험 ${riskPct}%.`,
+    choices: [
+      { label: '소추 수용 — 자진 사임', desc: '즉시 야인으로 돌아갑니다. 지지층 일부는 지킵니다.' },
+      { label: '표결로 버티기', desc: `통과 위험 ${riskPct}%. 부결되면 지지율 -4, 혼란 +6, 부패 -3.` },
+    ],
+    createdDay: game.absoluteDay,
+    regionId: r.id,
+    pauseGame: true,
+    meta: { risk: riskPct },
+  });
+  addNews(game, 'bad', `[속보] ${party.name} 대표 탄핵 소추 발의 — 지지율 ${approval.toFixed(1)}%, 통과 위험 ${riskPct}%.`);
+}
+
+/** 파면·자진 사임 — 집권 권한을 잃고 야인으로 돌아간다 */
+export function removeFromOffice(game: GameState, cause: string): string {
+  const r = game.regions.find((x) => x.id === game.player.regionId)!;
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  const wasPresident = game.player.isPresident;
+  const wasMayor = game.player.isIncumbent;
+  game.player.isPresident = false;
+  game.player.isIncumbent = false;
+  r.isPlayer = false;
+  const rival = game.parties.filter((p) => p.id !== party.id).sort((a, b) => (r.support[b.id] ?? 0) - (r.support[a.id] ?? 0))[0];
+  r.mayor = {
+    partyId: rival?.id ?? party.id,
+    name: rival ? `${rival.short} 소속 권한대행` : '직무대행',
+    approval: 48,
+    termStart: game.absoluteDay,
+    termEnd: game.absoluteDay + 4 * 360,
+  };
+  game.player.approval = clamp(game.player.approval, 12, 30);
+  game.player.politicalCapital = clamp(game.player.politicalCapital, 10, 30);
+  party.factionSupport = clamp(party.factionSupport - 25, 0, 100);
+  r.chaos = clamp(r.chaos + 10, 0, 100);
+  game.crisis.removed += 1;
+  game.crisis.months = 0;
+  game.crisis.severity = 0;
+  const lost = [wasPresident ? '대통령직' : null, wasMayor ? '시장직' : null].filter(Boolean).join('·');
+  addNews(game, 'bad', `[파면] ${game.player.name}, ${cause}. ${lost || '직책'} 상실 — 야인으로 돌아갑니다.`);
+  return `${cause}: ${lost || '직책'} 상실`;
 }
 
 function updateCorruption(game: GameState) {
@@ -1162,12 +1349,21 @@ export function firePolicy(game: GameState, policyId: string, targetRegionId?: s
 }
 
 /** 정책 카드의 전국 효과(대통령 카드)는 모든 권역에 적용 */
+export function nationalCooldownLeft(game: GameState, policyId: string): number {
+  return Math.max(0, (game.policyCooldowns[policyId] ?? 0) - game.absoluteDay);
+}
+
 export function fireNationalPolicy(game: GameState, policyId: string): { ok: boolean; reason?: string } {
   const def = POLICY_BY_ID[policyId];
   if (!def) return { ok: false, reason: '알 수 없는 카드' };
   if (!game.player.isPresident) return { ok: false, reason: '대통령 전용' };
+  const cd = nationalCooldownLeft(game, policyId);
+  if (cd > 0) return { ok: false, reason: `쿨다운 ${cd}일 남음` };
   if (game.player.politicalCapital < def.pc) return { ok: false, reason: '정치자본 부족' };
+  const pr = game.regions.find((x) => x.id === game.player.regionId)!;
+  if (def.cost && pr.cash < def.cost) return { ok: false, reason: `예산 부족 (${def.cost}억)` };
   game.player.politicalCapital -= def.pc;
+  if (def.cost) pr.cash -= def.cost;
   for (const r of game.regions) {
     if (def.instant) applyEffect(game, r, def.instant);
     if (def.perMonth && def.days) {
@@ -1283,6 +1479,25 @@ export function resolvePending(game: GameState, uid: string, choiceIndex: number
       r.chaos = clamp(r.chaos + 3, 0, 100);
       party.corruption = clamp(party.corruption + gain, 0, 100);
       message = '무시 — 여론이 식을 때까지 버틴다';
+    }
+  } else if (p.kind === 'impeach') {
+    const risk = clamp(Number(p.meta?.risk ?? 50) / 100, 0, 1);
+    if (choiceIndex === 0) {
+      message = removeFromOffice(game, '탄핵 소추 수용');
+    } else {
+      const roll = new Rng(hashSeed(game.seed, game.absoluteDay, 991)).next();
+      if (roll < risk) {
+        message = removeFromOffice(game, '불신임 투표 가결');
+      } else {
+        game.crisis.survived += 1;
+        game.crisis.months = 0;
+        game.player.approval = clamp(game.player.approval - 4, 3, 95);
+        r.chaos = clamp(r.chaos + 6, 0, 100);
+        party.corruption = clamp(party.corruption - 3, 0, 100);
+        party.factionSupport = clamp(party.factionSupport + 5, 0, 100);
+        message = '불신임 투표 부결 — 정권은 유지됐지만 상처가 남았다';
+        addNews(game, 'bad', '불신임 투표가 부결됐다. 지지율 -4, 혼란 +6, 부패 -3. 재발 방지가 숙제다.');
+      }
     }
   }
 
@@ -1592,20 +1807,26 @@ export function presidentAction(game: GameState, policyId: string, regionId?: st
   const def = POLICY_BY_ID[policyId];
   if (!def) return { ok: false, message: '알 수 없는 카드' };
   if (!game.player.isPresident) return { ok: false, message: '대통령만 사용할 수 있습니다' };
-  if (policyId === 'X02' && regionId) {
+  const cd = nationalCooldownLeft(game, policyId);
+  if (cd > 0) return { ok: false, message: `${def.name} 쿨다운 ${cd}일 남음` };
+  if (game.player.politicalCapital < def.pc) return { ok: false, message: `정치자본 부족 (${def.pc} 필요)` };
+
+  if ((policyId === 'X01' || policyId === 'X02') && regionId) {
     const r = game.regions.find((x) => x.id === regionId)!;
-    r.cash += 400;
-    r.modifiers.push({ id: 'X02', label: '국책 인프라 지정', daysLeft: 720, effect: { economy: 0.6 }, source: 'policy' });
-    applyPresidentCorruption(game, 3, -1);
-    addNews(game, 'politics', `[대통령] ${REGION_BY_ID[r.defId].short} 국책 인프라 지정.`);
-    return { ok: true, message: '국책 인프라 지정 완료' };
-  }
-  if (policyId === 'X01' && regionId) {
-    const r = game.regions.find((x) => x.id === regionId)!;
-    r.modifiers.push({ id: 'X01', label: '교부금 재배분', daysLeft: 360, effect: {}, source: 'policy', monthlyCost: -20 });
-    applyPresidentCorruption(game, 3, -1);
-    addNews(game, 'politics', `[대통령] ${REGION_BY_ID[r.defId].short} 교부금 +20% 재배분.`);
-    return { ok: true, message: '교부금 재배분 완료' };
+    if (def.cost && r.cash < def.cost) return { ok: false, message: `예산 부족 (${def.cost}억)` };
+    game.player.politicalCapital -= def.pc;
+    if (def.cost) r.cash -= def.cost;
+    if (policyId === 'X02') {
+      r.cash += 400;
+      r.modifiers.push({ id: 'X02', label: '국책 인프라 지정', daysLeft: 720, effect: { economy: 0.6 }, source: 'policy' });
+      addNews(game, 'politics', `[대통령] ${REGION_BY_ID[r.defId].short} 국책 인프라 지정.`);
+    } else {
+      r.modifiers.push({ id: 'X01', label: '교부금 재배분', daysLeft: 360, effect: {}, source: 'policy', monthlyCost: -20 });
+      addNews(game, 'politics', `[대통령] ${REGION_BY_ID[r.defId].short} 교부금 +20% 재배분.`);
+    }
+    applyPresidentCorruption(game, def.presidentCorruption?.[0] ?? 0, def.presidentCorruption?.[1] ?? 0);
+    game.policyCooldowns[policyId] = game.absoluteDay + def.cooldown;
+    return { ok: true, message: policyId === 'X02' ? '국책 인프라 지정 완료' : '교부금 재배분 완료' };
   }
   const res = fireNationalPolicy(game, policyId);
   return { ok: res.ok, message: res.ok ? `${def.name} 시행` : res.reason ?? '실패' };

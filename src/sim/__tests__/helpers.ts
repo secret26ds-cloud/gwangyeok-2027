@@ -28,6 +28,7 @@ export function runDays(game: GameState, days: number, choice?: number) {
       if (choice === undefined) {
         if (p.kind === 'company') idx = 2; // 거절 — 무행동 기준선
         else if (p.kind === 'scandal') idx = 0; // 사과·문책
+        else if (p.kind === 'impeach') idx = 1; // 표결로 버티기 (자동 사임 방지)
       }
       resolvePending(game, p.uid, idx);
       guard++;

@@ -357,7 +357,7 @@ export interface ActiveWorldEvent {
   applied: boolean;
 }
 
-export type PendingKind = 'citizen' | 'company' | 'scandal' | 'world' | 'election' | 'info';
+export type PendingKind = 'citizen' | 'company' | 'scandal' | 'world' | 'election' | 'info' | 'impeach';
 
 export interface PendingEvent {
   uid: string;
@@ -457,6 +457,21 @@ export interface ScheduledElection {
   regionId?: string;
 }
 
+export interface CrisisState {
+  /** 위기(부채·부패·도시 파탄)가 이어진 개월 수 */
+  months: number;
+  /** 마지막 위기 등급 (0=정상, 1=주의, 2=위기, 3=파탄) */
+  severity: number;
+  /** 마지막 탄핵/불신임 시도일 */
+  lastAttemptDay: number;
+  /** 탄핵 소추 횟수 */
+  attempts: number;
+  /** 불신임 투표에서 살아난 횟수 */
+  survived: number;
+  /** 파면(야인 복귀) 횟수 */
+  removed: number;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -492,6 +507,8 @@ export interface GameState {
     monthsDeficit: number;
     fraudTriggered: number;
   };
+  /** v1.2 — 재정·부패·도시 파탄 위기 및 탄핵/불신임 기록 */
+  crisis: CrisisState;
   autoPauseRules: Record<string, boolean>;
   createdAt: number;
 }

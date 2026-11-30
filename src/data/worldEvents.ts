@@ -98,6 +98,68 @@ export const WORLD_EVENTS: WorldEventDef[] = [
     benefitTags: { 산악: 1.15 }, harmTags: { 석유화학: 1.3, 철강: 1.25 }, regionEconomy: -3,
     hint: '탄소세 시대. 환경 70 이상 권역은 오히려 기회.',
   },
+
+  // ── v1.2 한반도 정세 10종 ──────────────────────────────────
+  {
+    id: 'K01', name: '남북 경협 재개 · 철도 연결', days: 300, annualChance: 0.09, tone: 'boom',
+    indexDelta: { economy: 8, geopolitics: -15, tourist: 10 },
+    benefitTags: { 접경: 1.5, 물류: 1.25, 내륙: 1.15, 수도권: 1.1 }, harmTags: {}, regionEconomy: 5, regionTourism: 6,
+    hint: '강원 접경과 내륙 물류가 살아난다. 경의선·동해선 연결 소식에 건설이 들뜬다.',
+  },
+  {
+    id: 'K02', name: '개성공단 재가동', days: 240, annualChance: 0.07, tone: 'boom',
+    indexDelta: { economy: 5, geopolitics: -10 },
+    benefitTags: { 접경: 1.4, 제조: 1.25, 항만: 1.15 }, harmTags: {}, regionEconomy: 4,
+    hint: '제조·물류 권역의 임가공 물량이 늘어난다. 노동·물류 비용이 내려간다.',
+  },
+  {
+    id: 'K03', name: '서해 NLL 군사적 긴장', days: 120, annualChance: 0.1, tone: 'crisis',
+    indexDelta: { geopolitics: 30, tourist: -15 },
+    benefitTags: { 방산: 1.3 }, harmTags: { 서해안: 1.4, 항만: 1.2, 관광: 1.15 }, regionEconomy: -6, regionTourism: -8,
+    hint: '서해안 어업·항만이 얼어붙고 관광 예약이 취소된다. 방산주만 웃는다.',
+  },
+  {
+    id: 'K04', name: '북한 미사일 도발', days: 90, annualChance: 0.11, tone: 'crisis',
+    indexDelta: { geopolitics: 35, tourist: -20, rate: 0.5 },
+    benefitTags: { 방산: 1.4 }, harmTags: { 접경: 1.5, 수도권: 1.2, 도서: 1.25, 관광: 1.2 }, regionEconomy: -5, regionTourism: -10,
+    hint: '접경·수도권 긴장이 최고조. 안보 이슈가 정치 자본을 흔든다.',
+  },
+  {
+    id: 'K05', name: 'K-방산 수출 호황', days: 300, annualChance: 0.09, tone: 'boom',
+    indexDelta: { economy: 9, geopolitics: 5 },
+    benefitTags: { 방산: 1.7, 기계: 1.3, 남해안: 1.2, 항만: 1.15 }, harmTags: {}, regionEconomy: 6,
+    hint: '경남·울산 방산 벨트에 수주 잔고가 쌓인다. 협력업체까지 특수.',
+  },
+  {
+    id: 'K06', name: '한미 통상 협상 타결', days: 180, annualChance: 0.08, tone: 'boom',
+    indexDelta: { tariff: -15, economy: 6, fx: -5 },
+    benefitTags: { 제조: 1.3, 항만: 1.2, 내륙: 1.1 }, harmTags: {}, regionEconomy: 4,
+    hint: '관세 부담이 내려가 수출 권역이 숨을 튼다. 통상 협상 카드와 겹치면 효과가 크다.',
+  },
+  {
+    id: 'K07', name: '중국 단체관광 재개', days: 240, annualChance: 0.1, tone: 'boom',
+    indexDelta: { tourist: 35, economy: 3 },
+    benefitTags: { 관광: 1.4, 도서: 1.35, 수도권: 1.15, 항만: 1.1 }, harmTags: {}, regionEconomy: 3, regionTourism: 12,
+    hint: '면세·호텔·카지노가 다시 돌아간다. 제주·서울·부산 관광이 먼저 웃는다.',
+  },
+  {
+    id: 'K08', name: '일본 수출규제 · 비자 갈등', days: 180, annualChance: 0.08, tone: 'crisis',
+    indexDelta: { tariff: 20, economy: -7, tourist: -25 },
+    benefitTags: {}, harmTags: { 전자: 1.5, 철강: 1.3, 관광: 1.3, 항만: 1.15 }, regionEconomy: -5, regionTourism: -10,
+    hint: '소재·부품 공급이 막히고 일본인 관광객이 끊긴다. 전자·철강 권역 직격.',
+  },
+  {
+    id: 'K09', name: 'DMZ 평화관광 개방', days: 200, annualChance: 0.06, tone: 'boom',
+    indexDelta: { tourist: 20, geopolitics: -10 },
+    benefitTags: { 접경: 1.6, 관광: 1.25, 문화유산: 1.15 }, harmTags: {}, regionEconomy: 2, regionTourism: 14,
+    hint: '철원·양구·파주가 관광 전선으로 바뀐다. 접경 권역의 숙박·식음이 폭증.',
+  },
+  {
+    id: 'K10', name: '북한 수해 · 식량 지원 요청', days: 120, annualChance: 0.06, tone: 'neutral',
+    indexDelta: { geopolitics: -5, economy: 2 },
+    benefitTags: { 접경: 1.25, 농업: 1.15 }, harmTags: {}, regionEconomy: 2,
+    hint: '지원 물자·농기계 수요가 생긴다. 접경·농업 권역은 정치적 명분도 얻는다.',
+  },
 ];
 
 export const WORLD_EVENT_BY_ID: Record<string, WorldEventDef> = Object.fromEntries(
@@ -122,4 +184,14 @@ export const OMENS: Record<string, string> = {
   I14: '기상청, 이상 기후 경보… 폭염·한파 반복',
   I15: 'AI 데이터센터 투자 러시… 전력 수요 급증',
   I16: 'EU 탄소국경세 시행 초읽기… 철강·석유화학 비상',
+  K01: '남북 실무회담 재개… 경의선·동해선 연결 사전 점검',
+  K02: '개성공단 입주 기업 재입주 신청… 제조업계 기대',
+  K03: '서해 NLL 인근 어선 통제 강화… 어민 긴장',
+  K04: '북한, 동해상 미사일 발사… 안보 긴장 고조',
+  K05: 'K-방산 대형 수주 소식… 잔고 사상 최대',
+  K06: '한미 통상 실무협상 막바지… 관세 완화 기대',
+  K07: '중국 단체관광 허용 검토… 여행업계 술렁',
+  K08: '일본, 수출 규제 검토… 부품 공급망 비상',
+  K09: 'DMZ 평화관광 시범 개방 논의… 접경 지자체 기대',
+  K10: '북한 수해 복구 지원 요청… 정부 검토 착수',
 };

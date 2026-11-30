@@ -22,7 +22,17 @@ export function levelFactor(level: number): number {
 
 /** 유지비용 레벨 계수 — 업그레이드하면 효과보다 비용이 더 빨리 늘어난다 */
 export function upkeepLevelFactor(level: number): number {
-  return 1 + 0.95 * (level - 1);
+  return 1 + BALANCE.finance.upkeepLevelStep * (level - 1);
+}
+
+/**
+ * 정책 카드 월 지출 보정 — 정책비는 억 단위 고정값이라 소규모 권역에선 세입 대비 과도해진다.
+ * 세입 450억을 기준으로 100%, 작은 권역은 최대 32%까지 맞춰
+ * "비싼 카드 1장은 감당, 여러 장 돌리면 적자"가 되게 폭을 맞춘다.
+ */
+export function policyCostScale(income: number): number {
+  const { policyScaleDiv, policyScaleMin, policyScaleMax } = BALANCE.finance;
+  return clamp(income / policyScaleDiv, policyScaleMin, policyScaleMax);
 }
 
 /** 관광 성수기 계수 — 6~8월 성수기, 12~2월 비수기 */
@@ -244,7 +254,7 @@ export function computeIncome(game: GameState, r: RegionState): IncomeParts {
 
 const SUBSIDY_BASE: Record<string, number> = {
   seoul: 0, gyeonggi: 0, incheon: 12, busan: 22, sejong: 30, ulleung: 18,
-  chungbuk: 22, chungnam: 20, jeonbuk: 34, jeonnam: 38, gyeongbuk: 26,
+  chungbuk: 22, chungnam: 20, jeonbuk: 34, jeonnam: 32, gyeongbuk: 26,
   gyeongnam: 18, jeju: 24, gangwon: 30,
 };
 
@@ -290,7 +300,10 @@ export function computeCost(game: GameState, r: RegionState): CostParts {
   // 해가 갈수록 인건비·행정비가 오른다 (임금·공공요금 상승)
   const wageIndex = 1 + BALANCE.finance.wageGrowthPerYear * (game.absoluteDay / 360);
   const staff =
-    r.pop * BALANCE.finance.staffPerPop * (1 + r.pop / BALANCE.finance.staffScalePop) * wageIndex;
+    r.pop *
+    BALANCE.finance.staffPerPop *
+    (1 + Math.pow(r.pop / BALANCE.finance.staffScalePop, BALANCE.finance.staffScaleExp)) *
+    wageIndex;
   // 도시 규모에 따라 늘어나는 행정·복지 필수 지출
   const admin = inc.tax * BALANCE.finance.adminRate * (1 + (wageIndex - 1) * 0.6);
   const annualIncome = inc.total * 12;
@@ -298,7 +311,7 @@ export function computeCost(game: GameState, r: RegionState): CostParts {
   const interest = (r.debt * credit.rate) / 100 / 12;
   let policy = 0;
   for (const m of r.modifiers) policy += m.monthlyCost ?? 0;
-  policy *= BALANCE.finance.policyCoef;
+  policy *= BALANCE.finance.policyCoef * policyCostScale(inc.total);
   return { upkeep, staff, admin, interest, policy, total: upkeep + staff + admin + interest + policy };
 }
 

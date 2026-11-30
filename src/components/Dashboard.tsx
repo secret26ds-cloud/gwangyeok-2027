@@ -4,6 +4,7 @@ import { BUILDING_BY_ID, CATEGORY_META } from '../data/buildings';
 import { housingIndex, humanCapital, infraScore, upkeepLevelFactor, unitCostOf } from '../sim/economy';
 import { BALANCE } from '../data/balance';
 import { slotsTotalOf, slotsUsed } from '../sim/ai';
+import { evaluateCrisis } from '../sim/engine';
 import { COMPANY_BY_ID } from '../data/companies';
 import { useGame } from '../store/gameStore';
 import { Bar, Button, Chip, Panel, Sparkline, Stat, cx, fmt } from './ui';
@@ -127,6 +128,8 @@ export function Dashboard({ game }: { game: GameState }) {
           />
         </div>
       </Panel>
+
+      <CrisisBanner game={game} />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Panel title="재정" right={<span className={cx('text-xs font-bold tabular-nums', net >= 0 ? 'text-emerald-400' : 'text-red-400')}>{net >= 0 ? '+' : ''}{fmt(net)}억/월</span>}>
@@ -350,4 +353,28 @@ function Line({ label, value, max, color }: { label: string; value: number; max:
 
 function companyName(id: string): string {
   return COMPANY_BY_ID[id]?.name ?? id;
+}
+
+/** 부채·부패·도시 파탄 위기 경보 — 방치하면 지지율이 매달 깎이고 탄핵 소추로 이어진다 */
+function CrisisBanner({ game }: { game: GameState }) {
+  const info = evaluateCrisis(game);
+  if (info.severity === 0) return null;
+  const tone = info.severity >= 3 ? 'border-red-500/50 bg-red-500/15 text-red-200' : info.severity === 2 ? 'border-orange-500/40 bg-orange-500/10 text-orange-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-200';
+  const label = info.severity >= 3 ? '파탄 직전' : info.severity === 2 ? '위기' : '주의';
+  return (
+    <div className={cx('rounded-xl border px-3 py-2 text-[11px]', tone)}>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="font-bold">
+          ⚠ {label} · {game.crisis.months}개월째
+        </span>
+        <span className="text-[10px] opacity-80">
+          지지율 {game.player.approval.toFixed(1)}% · 통과 위험 {Math.round(info.risk * 100)}%
+        </span>
+      </div>
+      <div className="mt-0.5 text-[10px] opacity-90">{info.reasons.join(' · ')}</div>
+      <div className="mt-0.5 text-[10px] opacity-70">
+        방치하면 매달 지지율이 크게 깎이고, 임계치를 넘으면 탄핵 소추·불신임 투표가 발동합니다.
+      </div>
+    </div>
+  );
 }

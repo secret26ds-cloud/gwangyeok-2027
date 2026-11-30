@@ -72,7 +72,7 @@ export function StartScreen() {
             <span className="text-xl">🏛️</span>
             <div>
               <div className="text-sm font-black tracking-tight sm:text-base">광역정치 2027</div>
-              <div className="text-[10px] text-slate-500">14개 권역 · 실시간 정치 시뮬레이션 · v1.1</div>
+              <div className="text-[10px] text-slate-500">14개 권역 · 실시간 정치 시뮬레이션 · v1.2</div>
             </div>
           </div>
           {step > 0 && (
