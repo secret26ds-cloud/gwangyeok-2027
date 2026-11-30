@@ -246,7 +246,12 @@ export interface Construction {
   daysLeft: number;
   totalDays: number;
   paid: number;
+  /** 업그레이드 대상 건물의 uid (kind === 'upgrade' 일 때만) */
+  targetUid?: string;
 }
+
+/** 손패 슬롯 수 — 슬롯 위치가 고정되어 카드가 섞이지 않는다 */
+export const HAND_SIZE = 5;
 
 export interface Modifier {
   id: string;
@@ -303,7 +308,7 @@ export interface RegionState {
   monthlyCost: number;
   netHistory: number[];
   incomeParts: { tax: number; subsidy: number; tourism: number; utility: number; trade: number };
-  costParts: { upkeep: number; staff: number; interest: number; policy: number };
+  costParts: { upkeep: number; staff: number; interest: number; policy: number; admin: number };
   slotsTotal: number;
   buildings: BuildingInstance[];
   constructions: Construction[];
@@ -467,7 +472,10 @@ export interface GameState {
   world: { indices: WorldIndices; active: ActiveWorldEvent[] };
   news: NewsItem[];
   pending: PendingEvent[];
-  hand: string[];
+  /** 고정 5슬롯 손패 (빈 슬롯은 null) */
+  hand: (string | null)[];
+  /** 슬롯별 카드가 들어온 날 (가장 오래된 카드부터 교체) */
+  handAges: number[];
   deck: string[];
   policyCooldowns: Record<string, number>;
   elections: ScheduledElection[];

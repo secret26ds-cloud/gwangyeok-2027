@@ -1,4 +1,5 @@
 import type { GameState } from './types';
+import { migrateGame } from './engine';
 
 export const SAVE_KEY = 'gwangyeok2027.save.v1';
 export const SAVE_SLOTS = ['gwangyeok2027.slot1', 'gwangyeok2027.slot2', 'gwangyeok2027.slot3'];
@@ -13,7 +14,7 @@ export function deserialize(json: string): GameState {
     throw new Error('세이브 파일 형식이 올바르지 않습니다');
   }
   if (!parsed.version) parsed.version = 1;
-  return parsed;
+  return migrateGame(parsed);
 }
 
 export function saveLocal(game: GameState) {

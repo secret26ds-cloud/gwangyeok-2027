@@ -7,7 +7,6 @@ import { downloadSave, readSaveFile, saveLocal } from '../sim/save';
 import { Button, cx, fmt } from './ui';
 
 const SPEEDS: { v: Speed; label: string }[] = [
-  { v: 0, label: '⏸' },
   { v: 0.5, label: '0.5x' },
   { v: 1, label: '1x' },
   { v: 2, label: '2x' },
@@ -48,6 +47,17 @@ export function TopBar({ game }: { game: GameState }) {
         </div>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={togglePause}
+            aria-label={game.paused ? '재생' : '일시정지'}
+            className={cx(
+              'min-w-[34px] rounded-lg px-1.5 py-1 text-[11px] font-bold transition',
+              game.paused ? 'bg-amber-500 text-white' : 'bg-white/5 text-slate-300 hover:bg-white/15',
+            )}
+          >
+            {game.paused ? '▶' : '⏸'}
+          </button>
           {SPEEDS.map((s) => (
             <button
               key={s.v}
@@ -55,21 +65,12 @@ export function TopBar({ game }: { game: GameState }) {
               onClick={() => setSpeed(s.v)}
               className={cx(
                 'min-w-[34px] rounded-lg px-1.5 py-1 text-[11px] font-bold transition',
-                game.speed === s.v && !(s.v === 0 && !game.paused)
-                  ? 'bg-sky-500 text-white'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/15',
+                game.speed === s.v && !game.paused ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300 hover:bg-white/15',
               )}
             >
               {s.label}
             </button>
           ))}
-          <button
-            type="button"
-            onClick={togglePause}
-            className="rounded-lg bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/15 sm:hidden"
-          >
-            {game.paused ? '▶' : '⏸'}
-          </button>
         </div>
 
         <div className="ml-auto flex items-center gap-2.5 text-right text-[11px] sm:gap-4">

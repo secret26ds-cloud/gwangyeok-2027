@@ -8,6 +8,7 @@ import type {
 } from './types';
 import { clamp, Rng } from './rng';
 import { fraudChance } from './corruption';
+import { BALANCE } from '../data/balance';
 
 const SURNAMES = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '전', '홍'];
 const GIVEN = ['민준', '서연', '도현', '지우', '현우', '수빈', '태호', '예린', '재현', '가온', '승우', '하윤', '정우', '나연', '성민'];
@@ -93,7 +94,8 @@ export function createPresidentialElection(game: GameState, dateDay: number): El
   const candidates: Candidate[] = [];
   const playerParty = game.parties.find((p) => p.id === game.player.partyId)!;
 
-  if (game.player.isPresident || eligibility(game).ok) {
+  // 현직 대통령만 자동으로 후보에 오른다. 도전자는 '대선 출마 선언'으로 등록한다.
+  if (game.player.isPresident) {
     candidates.push({
       id: 'player',
       name: game.player.name,
@@ -130,7 +132,7 @@ export function createPresidentialElection(game: GameState, dateDay: number): El
     dateDay,
     phase: game.player.isPresident ? 'campaign' : 'upcoming',
     candidates,
-    playerRunning: game.player.isPresident || candidates.some((c) => c.isPlayer),
+    playerRunning: game.player.isPresident,
     campaignFunds: Math.round(playerParty.funds / 6),
     actionsUsed: {},
     campaignBonus: {},
@@ -147,14 +149,15 @@ export interface EligibilityItem {
 export function eligibility(game: GameState): { ok: boolean; items: EligibilityItem[] } {
   const p = game.player;
   const party = game.parties.find((x) => x.id === p.partyId);
+  const funds = party?.funds ?? 0;
   const items: EligibilityItem[] = [
-    { label: '나이', value: `${p.age}세`, need: '만 40세 이상', ok: p.age >= 40 },
-    { label: '기탁금', value: '3억', need: '3억 이상 보유', ok: (party?.funds ?? 0) >= 3 },
+    { label: '나이', value: `${p.age}세`, need: `만 ${BALANCE.election.presAge}세 이상`, ok: p.age >= BALANCE.election.presAge },
+    { label: '기탁금', value: `${Math.round(funds)}억`, need: `${BALANCE.election.presDeposit}억 이상 보유`, ok: funds >= BALANCE.election.presDeposit },
     {
       label: '캠페인 자금',
-      value: `${Math.round((party?.funds ?? 0) / 5)}억`,
-      need: '200억 이상',
-      ok: (party?.funds ?? 0) >= 200,
+      value: `${Math.round(funds)}억`,
+      need: `당 자금 ${BALANCE.election.campaignMin}억 이상`,
+      ok: funds >= BALANCE.election.campaignMin,
     },
     { label: '당내 지지도', value: `${Math.round(party?.factionSupport ?? 0)}%`, need: '55% 이상', ok: (party?.factionSupport ?? 0) >= 55 },
     { label: '전국 인지도', value: `${Math.round(p.awareness)}`, need: '50 이상', ok: p.awareness >= 50 },
@@ -162,6 +165,37 @@ export function eligibility(game: GameState): { ok: boolean; items: EligibilityI
     { label: '당 부패도', value: `${Math.round(party?.corruption ?? 100)}`, need: '70 미만', ok: (party?.corruption ?? 100) < 70 },
   ];
   return { ok: items.every((i) => i.ok), items };
+}
+
+/** 대선 출마 가능 여부 — 조건 + 현재 대선 상태를 함께 본다 */
+export function presidentialRunStatus(game: GameState): {
+  eligible: boolean;
+  canDeclare: boolean;
+  reason: string;
+  daysLeft: number | null;
+} {
+  const elig = eligibility(game);
+  const e = game.currentElection;
+  const isPres = e?.kind === 'presidential' && e.phase !== 'done';
+  const nextPres = game.elections.find(
+    (x) => x.kind === 'presidential' && !game.electionHistory.some((h) => h.dateDay === x.dateDay),
+  );
+  const daysLeft = nextPres ? nextPres.dateDay - game.absoluteDay : null;
+
+  if (!elig.ok) {
+    const miss = elig.items.filter((i) => !i.ok).map((i) => i.label);
+    return { eligible: false, canDeclare: false, reason: `미충족: ${miss.join(', ')}`, daysLeft };
+  }
+  if (isPres && e) {
+    if (e.playerRunning) return { eligible: true, canDeclare: false, reason: '출마 등록 완료', daysLeft: e.dateDay - game.absoluteDay };
+    return { eligible: true, canDeclare: true, reason: '출마 가능', daysLeft: e.dateDay - game.absoluteDay };
+  }
+  return {
+    eligible: true,
+    canDeclare: false,
+    reason: daysLeft !== null ? `다음 대선 D-${daysLeft} · 등록 개시 D-180` : '예정된 대선 없음',
+    daysLeft,
+  };
 }
 
 export function gradeOf(score: number): string {

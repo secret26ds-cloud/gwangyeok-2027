@@ -1,5 +1,6 @@
 import type { GameState, RegionState } from './types';
 import { BUILDING_BY_ID } from '../data/buildings';
+import { REGION_BY_ID } from '../data/regions';
 import { DIFFICULTY, INFRA_LABEL } from '../data/balance';
 import { computeCost, unitCostOf } from './economy';
 import { Rng } from './rng';
@@ -26,12 +27,24 @@ const PARTY_WEIGHT: Record<string, Record<string, number>> = {
 export function slotsUsed(r: RegionState): number {
   let used = 0;
   for (const b of r.buildings) used += BUILDING_BY_ID[b.defId]?.slots ?? 1;
-  for (const c of r.constructions) used += BUILDING_BY_ID[c.defId]?.slots ?? 1;
+  // 신규 건설만 부지를 소모한다. 업그레이드는 기존 부지를 그대로 쓰므로 세지 않는다.
+  for (const c of r.constructions) {
+    if (c.kind === 'upgrade') continue;
+    used += BUILDING_BY_ID[c.defId]?.slots ?? 1;
+  }
   return used;
 }
 
+/** 권역의 최대 부지 슬롯 (기본 건물 점유분 + 정의된 여유 슬롯) */
+export function slotsTotalOf(r: RegionState): number {
+  const def = REGION_BY_ID[r.defId];
+  if (!def) return r.slotsTotal;
+  const base = def.baseBuildings.reduce((s, id) => s + (BUILDING_BY_ID[id]?.slots ?? 1), 0);
+  return base + def.freeSlots;
+}
+
 export function freeSlots(r: RegionState): number {
-  return Math.max(0, r.slotsTotal - slotsUsed(r));
+  return Math.max(0, slotsTotalOf(r) - slotsUsed(r));
 }
 
 export function buildCost(game: GameState, r: RegionState, defId: string): number {

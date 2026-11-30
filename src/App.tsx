@@ -101,7 +101,7 @@ function GameShell() {
         {tab === 'map' && (
           <div className="grid gap-3 lg:grid-cols-[1.55fr_1fr]">
             <Panel title="대한민국 14개 권역" pad={false} className="overflow-hidden">
-              <div className="h-[52vh] min-h-[320px] w-full sm:h-[62vh]">
+              <div className="h-[58vh] min-h-[340px] w-full sm:h-[64vh]">
                 <KoreaMap game={game} selectedId={selected ?? game.player.regionId} onSelect={(id) => selectRegion(id)} />
               </div>
               <div className="border-t border-white/10 px-3 py-2">

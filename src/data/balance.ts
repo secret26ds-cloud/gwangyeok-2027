@@ -7,7 +7,17 @@ export const BALANCE = {
   converge: { economy: 0.12, safety: 0.15, env: 0.12, chaos: 0.15, happiness: 0.12, tourism: 0.1 },
   finance: {
     taxPerPop: 0.42,
-    staffPerPop: 0.3,
+    staffPerPop: 0.32,
+    /** 도시 규모의 불경제 — 인구가 많을수록 1인당 행정비가 높아진다 */
+    staffScalePop: 9000,
+    /** 건물 유지비 계수 */
+    upkeepCoef: 1.25,
+    /** 지방세 대비 행정·복지 필수 지출 비율 */
+    adminRate: 0.13,
+    /** 정책 카드 월 지출 계수 */
+    policyCoef: 1.4,
+    /** 해마다 오르는 인건비·행정비 상승률 */
+    wageGrowthPerYear: 0.03,
     corruptionTaxMax: 0.15,
     minSubsidyPop: 5,
     minSubsidy: 15,

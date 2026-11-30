@@ -38,7 +38,7 @@ export const PARTY_DEFS: PartyDef[] = [
     funds: 180,
     corruption: 18,
     organization: 45,
-    color: '#16A34A',
+    color: '#06B6D4',
     trait: '시작 시 ½ 확률로 진보/보수 확정. 청년·신도시',
   },
   {
@@ -51,7 +51,7 @@ export const PARTY_DEFS: PartyDef[] = [
     funds: 150,
     corruption: 12,
     organization: 38,
-    color: '#15803D',
+    color: '#10B981',
     trait: '환경·탈성장·지방분권. 제주·강원·세종',
   },
   {
@@ -75,8 +75,8 @@ export const CUSTOM_PARTY_ID = 'custom';
 export const PARTY_COLOR: Record<string, string> = {
   minsa: '#2563EB',
   yusu: '#DC2626',
-  youth: '#16A34A',
-  green: '#15803D',
+  youth: '#06B6D4',
+  green: '#10B981',
   indep: '#6B7280',
   custom: '#8B5CF6',
 };

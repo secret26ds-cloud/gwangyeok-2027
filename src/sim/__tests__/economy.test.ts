@@ -12,6 +12,7 @@ import {
 } from '../economy';
 import { recalcBudget, startConstruction } from '../engine';
 import { BUILDING_BY_ID } from '../../data/buildings';
+import { BALANCE } from '../../data/balance';
 
 describe('경제·재정 공식', () => {
   it('서울 초기 지방세가 기획서 규모(약 442억)와 맞는다', () => {
@@ -34,8 +35,10 @@ describe('경제·재정 공식', () => {
     const game = makeGame({ regionId: 'seoul' });
     const seoul = game.regions.find((r) => r.id === 'seoul')!;
     const c = computeCost(game, seoul);
-    expect(c.staff).toBeCloseTo(seoul.pop * 0.3, 1);
+    const expected = seoul.pop * BALANCE.finance.staffPerPop * (1 + seoul.pop / BALANCE.finance.staffScalePop);
+    expect(c.staff).toBeCloseTo(expected, 0);
     expect(c.upkeep).toBeGreaterThan(0);
+    expect(c.admin).toBeGreaterThan(0);
   });
 
   it('주거가 부족하면 인구가 줄고, 남으면 는다', () => {

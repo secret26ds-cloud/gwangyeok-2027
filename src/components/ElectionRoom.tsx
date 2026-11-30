@@ -1,5 +1,5 @@
 import type { ElectionState, GameState } from '../sim/types';
-import { candidateCoeff, eligibility, gradeOf } from '../sim/elections';
+import { candidateCoeff, eligibility, gradeOf, presidentialRunStatus } from '../sim/elections';
 import { electionLabel } from '../sim/calendar';
 import { dateFromAbsolute } from '../sim/calendar';
 import { useGame } from '../store/gameStore';
@@ -11,6 +11,7 @@ export function ElectionRoom({ game }: { game: GameState }) {
   const e = game.currentElection;
   const next = game.elections.find((x) => x.dateDay > game.absoluteDay);
   const elig = eligibility(game);
+  const runStatus = presidentialRunStatus(game);
   const party = game.parties.find((p) => p.id === game.player.partyId)!;
   const region = game.regions.find((r) => r.id === game.player.regionId)!;
 
@@ -72,8 +73,14 @@ export function ElectionRoom({ game }: { game: GameState }) {
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-slate-400">캠페인 자금 {e.campaignFunds}억</span>
                 {!e.playerRunning && e.kind === 'presidential' && (
-                  <Button variant="primary" disabled={!elig.ok} onClick={run} className="ml-auto">
-                    대선 출마 선언
+                  <Button
+                    variant="primary"
+                    disabled={!runStatus.eligible || !runStatus.canDeclare}
+                    onClick={run}
+                    className="ml-auto"
+                    title={runStatus.reason}
+                  >
+                    {runStatus.canDeclare ? '대선 출마 선언 →' : `대선 출마 (${runStatus.reason})`}
                   </Button>
                 )}
                 {!e.playerRunning && e.kind === 'local' && (
@@ -124,7 +131,14 @@ export function ElectionRoom({ game }: { game: GameState }) {
         </Panel>
       )}
 
-      <Panel title="대선 출마 조건" right={<span className={cx('text-[11px] font-bold', elig.ok ? 'text-emerald-400' : 'text-red-400')}>{elig.ok ? '충족' : '미충족'}</span>}>
+      <Panel
+        title="대선 출마 조건"
+        right={
+          <span className={cx('text-[11px] font-bold', runStatus.eligible ? 'text-emerald-400' : 'text-red-400')}>
+            {runStatus.eligible ? (runStatus.canDeclare ? '출마 가능' : '조건 충족') : '미충족'}
+          </span>
+        }
+      >
         <ul className="space-y-1">
           {elig.items.map((i) => (
             <li key={i.label} className="flex items-center justify-between text-[11px]">
@@ -138,9 +152,24 @@ export function ElectionRoom({ game }: { game: GameState }) {
             </li>
           ))}
         </ul>
-        <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
           <span>임기 성과 등급 {gradeOf(game.player.performanceScore)} ({game.player.performanceScore.toFixed(0)}점)</span>
           <span>인지도 {game.player.awareness.toFixed(0)}</span>
+        </div>
+        <div
+          className={cx(
+            'mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-[11px]',
+            runStatus.eligible ? 'bg-emerald-500/10 text-emerald-200' : 'bg-red-500/10 text-red-200',
+          )}
+        >
+          <span className="font-semibold">
+            {runStatus.eligible ? '✓ 대선 출마 조건 충족' : '조건 미달'} — {runStatus.reason}
+          </span>
+          {runStatus.canDeclare && e?.kind === 'presidential' && (
+            <Button variant="primary" onClick={run} className="px-2 py-1 text-[10px]">
+              지금 출마 선언
+            </Button>
+          )}
         </div>
       </Panel>
 

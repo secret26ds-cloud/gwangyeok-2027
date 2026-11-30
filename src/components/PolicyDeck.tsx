@@ -44,11 +44,28 @@ export function PolicyDeck({ game }: { game: GameState }) {
       </Panel>
 
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {game.hand.length === 0 && <p className="text-[11px] text-slate-500">손패가 비었습니다. 시간이 흐르면 카드가 들어옵니다.</p>}
-        {game.hand.map((id) => {
-          const def = POLICY_BY_ID[id];
-          if (!def) return null;
-          return <PolicyCard key={id} def={def} pc={pc} cash={game.regions.find((r) => r.id === game.player.regionId)!.cash} onPlay={() => playCard(id)} />;
+        {game.hand.map((id, slot) => {
+          const def = id ? POLICY_BY_ID[id] : undefined;
+          if (!id || !def) {
+            return (
+              <div
+                key={`slot-${slot}`}
+                className="flex min-h-[132px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-3 text-center"
+              >
+                <span className="text-[10px] text-slate-600">빈 슬롯 {slot + 1}</span>
+                <span className="mt-1 text-[10px] text-slate-500">시간이 흐르면 카드가 들어옵니다</span>
+              </div>
+            );
+          }
+          return (
+            <PolicyCard
+              key={`slot-${slot}`}
+              def={def}
+              pc={pc}
+              cash={game.regions.find((r) => r.id === game.player.regionId)!.cash}
+              onPlay={() => playCard(id)}
+            />
+          );
         })}
       </div>
 

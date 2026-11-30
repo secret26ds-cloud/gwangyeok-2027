@@ -9,6 +9,7 @@ import {
   firePolicy,
   outlawAction,
   presidentAction,
+  reshuffleHand,
   resolvePending,
   setupGame,
   startConstruction,
@@ -175,16 +176,7 @@ export const useGame = create<GameStore>((set, get) => ({
       return;
     }
     game.player.politicalCapital -= 10;
-    game.hand = [];
-    const pool = game.deck.length > 0 ? game.deck : [];
-    game.deck = pool;
-    const draw = (n: number) => {
-      for (let i = 0; i < n; i++) {
-        const id = game.deck.shift();
-        if (id) game.hand.push(id);
-      }
-    };
-    draw(3);
+    reshuffleHand(game, 3);
     get().showToast('덱을 재구성했습니다 (3장 드로우)');
     set({ tick: get().tick + 1 });
   },

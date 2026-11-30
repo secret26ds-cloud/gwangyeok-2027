@@ -2,7 +2,7 @@ import type { EffectBlock, GameState, InfraKey, RegionState, WorldIndices } from
 import { BUILDING_BY_ID } from '../data/buildings';
 import { BALANCE, CREDIT_TABLE, INFRA_WEIGHTS } from '../data/balance';
 import { REGION_EDGES } from '../data/regions';
-import { clamp } from './rng';
+import { clamp, hashSeed, Rng } from './rng';
 
 const EFFECT_KEYS: (keyof EffectBlock)[] = [
   'economy', 'jobs', 'env', 'safety', 'tourism', 'culture', 'welfare', 'happiness',
@@ -18,6 +18,17 @@ export function conditionFactor(condition: number): number {
 
 export function levelFactor(level: number): number {
   return 1 + 0.6 * (level - 1);
+}
+
+/** 유지비용 레벨 계수 — 업그레이드하면 효과보다 비용이 더 빨리 늘어난다 */
+export function upkeepLevelFactor(level: number): number {
+  return 1 + 0.95 * (level - 1);
+}
+
+/** 관광 성수기 계수 — 6~8월 성수기, 12~2월 비수기 */
+export function tourismSeason(month: number): number {
+  const table = [0.72, 0.7, 0.82, 0.92, 1.05, 1.18, 1.25, 1.22, 1.02, 0.95, 0.8, 0.75];
+  return table[((month - 1) % 12 + 12) % 12];
 }
 
 /** 건물 하나의 효과 기여도 */
@@ -189,13 +200,19 @@ export function computeIncome(game: GameState, r: RegionState): IncomeParts {
   const corruption = game.parties.find((p) => p.id === r.mayor.partyId)?.corruption ?? 20;
   const pen = corruptionPenalty(corruption);
   const bgBonus = r.modifiers.some((m) => m.id === 'bg-business') ? 1.06 : 1;
+  const w = game.world.indices;
+  const ue = unemployment(r);
+  // 세계경기·실업·혼란도에 따라 지방세 징수 실적이 출렁인다
+  const cycle = clamp(0.62 + 0.38 * (w.economy / 100), 0.55, 1.4);
+  const jobsFactor = 1 - 0.03 * Math.max(0, ue - 4.2);
+  const chaosFactor = 1 - 0.004 * Math.max(0, r.chaos - 25);
+  const noise = 0.97 + 0.06 * new Rng(hashSeed(game.seed, game.absoluteDay, 63)).next();
   const tax =
     r.pop * BALANCE.finance.taxPerPop * (r.economy / 100) * taxMultiplier(r) * (1 - pen.tax) * bgBonus *
-    (r.modifiers.some((m) => m.id === 'P25') ? 1.02 : 1);
+    (r.modifiers.some((m) => m.id === 'P25') ? 1.02 : 1) *
+    cycle * jobsFactor * chaosFactor * noise;
 
   let subsidy = 0;
-  const def = r.base;
-  void def;
   const baseSubsidy = subsidyBase(r);
   if (baseSubsidy > 0) {
     const ruling = game.parties.find((p) => p.isRuling);
@@ -214,7 +231,11 @@ export function computeIncome(game: GameState, r: RegionState): IncomeParts {
     if (bd.tourismIncome) tourism += bd.tourismIncome * levelFactor(b.level) * conditionFactor(b.condition);
     if (bd.utility) utility += bd.utility * levelFactor(b.level) * conditionFactor(b.condition);
   }
-  tourism *= (game.world.indices.tourist / 100) * tourismTagMultiplier(r);
+  tourism *=
+    (0.5 + 0.5 * (w.tourist / 100)) *
+    tourismSeason(game.date.month) *
+    tourismTagMultiplier(r) *
+    (1 - 0.003 * Math.max(0, r.chaos - 25));
 
   const trade = tradeIncome(game, r);
   const total = tax + subsidy + tourism + utility + trade;
@@ -251,27 +272,34 @@ export function tradeIncome(game: GameState, r: RegionState): number {
 export interface CostParts {
   upkeep: number;
   staff: number;
+  admin: number;
   interest: number;
   policy: number;
   total: number;
 }
 
 export function computeCost(game: GameState, r: RegionState): CostParts {
-  void game;
+  const inc = computeIncome(game, r);
   let upkeep = 0;
   for (const b of r.buildings) {
     const bd = BUILDING_BY_ID[b.defId];
     if (!bd) continue;
-    upkeep += bd.upkeep * levelFactor(b.level) * conditionFactor(b.condition);
+    upkeep += bd.upkeep * upkeepLevelFactor(b.level) * conditionFactor(b.condition);
   }
-  upkeep *= unitCostOf(r);
-  const staff = r.pop * BALANCE.finance.staffPerPop;
-  const annualIncome = computeIncome(game, r).total * 12;
+  upkeep *= unitCostOf(r) * BALANCE.finance.upkeepCoef;
+  // 해가 갈수록 인건비·행정비가 오른다 (임금·공공요금 상승)
+  const wageIndex = 1 + BALANCE.finance.wageGrowthPerYear * (game.absoluteDay / 360);
+  const staff =
+    r.pop * BALANCE.finance.staffPerPop * (1 + r.pop / BALANCE.finance.staffScalePop) * wageIndex;
+  // 도시 규모에 따라 늘어나는 행정·복지 필수 지출
+  const admin = inc.tax * BALANCE.finance.adminRate * (1 + (wageIndex - 1) * 0.6);
+  const annualIncome = inc.total * 12;
   const credit = creditOf(r.debt, annualIncome);
   const interest = (r.debt * credit.rate) / 100 / 12;
   let policy = 0;
   for (const m of r.modifiers) policy += m.monthlyCost ?? 0;
-  return { upkeep, staff, interest, policy, total: upkeep + staff + interest + policy };
+  policy *= BALANCE.finance.policyCoef;
+  return { upkeep, staff, admin, interest, policy, total: upkeep + staff + admin + interest + policy };
 }
 
 export function unitCostOf(r: RegionState): number {

@@ -13,6 +13,7 @@ import type {
   StartOptions,
   WorldIndices,
 } from './types';
+import { HAND_SIZE } from './types';
 import { REGION_BY_ID, REGION_DEFS } from '../data/regions';
 import { CUSTOM_PARTY_ID, PARTY_DEFS, PARTY_COLOR, customPartyProfile, rulingEffect } from '../data/parties';
 import { BUILDING_BY_ID } from '../data/buildings';
@@ -38,7 +39,7 @@ import {
   infraScore,
   unitCostOf,
 } from './economy';
-import { aiWeekly, buildCost, canBuild, freeSlots, slotsUsed } from './ai';
+import { aiWeekly, buildCost, canBuild, freeSlots, slotsTotalOf, slotsUsed } from './ai';
 import { corruptionTier, fraudChance, scandalChance, applyPresidentCorruption } from './corruption';
 import { createLocalElection, createPresidentialElection, eligibility, gradeOf, resolveElection } from './elections';
 
@@ -122,7 +123,7 @@ function makeRegion(game: Partial<GameState>, defId: string, isPlayer: boolean):
     monthlyCost: 0,
     netHistory: [],
     incomeParts: { tax: 0, subsidy: 0, tourism: 0, utility: 0, trade: 0 },
-    costParts: { upkeep: 0, staff: 0, interest: 0, policy: 0 },
+    costParts: { upkeep: 0, staff: 0, interest: 0, policy: 0, admin: 0 },
     slotsTotal: slotsFromBase + def.freeSlots,
     buildings,
     constructions: [],
@@ -246,7 +247,7 @@ export function setupGame(opts: StartOptions): GameState {
     }
     r.cash = Math.round(r.cash * (r.isPlayer ? difficulty.cash : 1));
     r.incomeParts = { tax: 0, subsidy: 0, tourism: 0, utility: 0, trade: 0 };
-    r.costParts = { upkeep: 0, staff: 0, interest: 0, policy: 0 };
+    r.costParts = { upkeep: 0, staff: 0, interest: 0, policy: 0, admin: 0 };
     r.corruption = r.isPlayer ? 0 : 0;
     void def;
   }
@@ -327,7 +328,8 @@ export function setupGame(opts: StartOptions): GameState {
     world: { indices: world, active: [] },
     news: [],
     pending: [],
-    hand: [],
+    hand: Array<string | null>(HAND_SIZE).fill(null),
+    handAges: Array<number>(HAND_SIZE).fill(0),
     deck: [],
     policyCooldowns: {},
     elections,
@@ -380,17 +382,75 @@ export function addNews(game: GameState, tone: NewsTone, text: string) {
   if (game.news.length > 200) game.news.length = 200;
 }
 
+export function normalizeHand(game: GameState) {
+  const hand = Array.isArray(game.hand) ? game.hand.slice(0, HAND_SIZE) : [];
+  while (hand.length < HAND_SIZE) hand.push(null);
+  game.hand = hand.map((h) => (typeof h === 'string' && h.length > 0 ? h : null));
+  const ages = Array.isArray(game.handAges) ? game.handAges.slice(0, HAND_SIZE) : [];
+  while (ages.length < HAND_SIZE) ages.push(0);
+  game.handAges = ages.map((a) => (Number.isFinite(a) ? a : 0));
+}
+
+/** 카드가 들어갈 슬롯 — 빈 슬롯 우선, 손패가 꽉 찼으면 가장 오래된 슬롯을 교체한다. */
+function slotForNewCard(game: GameState): number {
+  normalizeHand(game);
+  const empty = game.hand.indexOf(null);
+  if (empty >= 0) return empty;
+  let oldest = 0;
+  for (let i = 1; i < HAND_SIZE; i++) if (game.handAges[i] < game.handAges[oldest]) oldest = i;
+  return oldest;
+}
+
 export function drawCards(game: GameState, n: number) {
   for (let i = 0; i < n; i++) {
-    if (game.hand.length >= 5) game.hand.shift();
     if (game.deck.length === 0) {
+      const inHand = new Set(game.hand.filter((h): h is string => !!h));
       game.deck = new Rng(hashSeed(game.seed, game.absoluteDay, 91)).shuffle(
-        POLICY_DEFS.filter((p) => !p.presidentialOnly).map((p) => p.id),
+        POLICY_DEFS.filter((p) => !p.presidentialOnly && !inHand.has(p.id)).map((p) => p.id),
       );
     }
     const id = game.deck.shift();
-    if (id) game.hand.push(id);
+    if (!id) break;
+    const slot = slotForNewCard(game);
+    game.hand[slot] = id;
+    game.handAges[slot] = game.absoluteDay;
   }
+}
+
+/** 손패를 통째로 새로 뽑는다 (덱 재구성). */
+export function reshuffleHand(game: GameState, n = 3) {
+  game.hand = Array<string | null>(HAND_SIZE).fill(null);
+  game.handAges = Array<number>(HAND_SIZE).fill(0);
+  drawCards(game, n);
+}
+
+/**
+ * 예전 세이브 호환 마이그레이션
+ * - 5슬롯 손패로 재정렬
+ * - 업그레이드 공사의 대상 건물 uid 복원 (이전 버전은 c.uid 에 'up-<건물uid>-<날짜>' 만 저장)
+ * - 부지 최대치는 권역 정의값으로 고정
+ */
+export function migrateGame(game: GameState) {
+  normalizeHand(game);
+  for (const r of game.regions) {
+    const cp = r.costParts ?? ({} as RegionState['costParts']);
+    r.costParts = {
+      upkeep: cp.upkeep ?? 0,
+      staff: cp.staff ?? 0,
+      admin: cp.admin ?? 0,
+      interest: cp.interest ?? 0,
+      policy: cp.policy ?? 0,
+    };
+    r.constructions = r.constructions ?? [];
+    for (const c of r.constructions) {
+      if (c.kind === 'upgrade' && !c.targetUid) {
+        const m = /^up-(.+)-(\d+)$/.exec(c.uid);
+        if (m) c.targetUid = m[1];
+      }
+    }
+    r.slotsTotal = slotsTotalOf(r);
+  }
+  return game;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -430,6 +490,16 @@ export function advanceDay(game: GameState): DayResult {
       if (defId) {
         const res = startConstruction(game, r, defId);
         if (res.ok) r.aiFocus = BUILDING_BY_ID[defId].name;
+      } else if (r.cash > Math.max(240, r.monthlyCost * 5)) {
+        // 여유 자금이 넘치는 AI 도시는 신축 대신 증축으로 돈을 쓴다
+        const candidates = r.buildings.filter(
+          (b) => b.level < 3 && !r.constructions.some((c) => c.kind === 'upgrade' && (c.targetUid ?? c.uid) === b.uid),
+        );
+        if (candidates.length > 0) {
+          const pick = candidates[aiRng.int(0, candidates.length - 1)];
+          const up = upgradeBuilding(game, r, pick.uid);
+          if (up.ok) r.aiFocus = `${BUILDING_BY_ID[pick.defId].name} 증축`;
+        }
       }
     }
     drawCards(game, 1);
@@ -447,7 +517,10 @@ export function advanceDay(game: GameState): DayResult {
     newMonth = true;
     drawCards(game, 2);
   }
-  if (abs % 360 === 0) newYear = true;
+  if (abs % 360 === 0) {
+    newYear = true;
+    game.player.age += 1;
+  }
 
   // 일일 무작위 이벤트 (플레이어 도시)
   if (!game.pending.some((p) => p.pauseGame)) {
@@ -484,9 +557,12 @@ function tickConstructions(game: GameState, r: RegionState, rng: Rng) {
       addNews(game, 'normal', `${shortOf(r)} ${def.name} 완공.`);
       if (def.effect.housing) r.housing += def.effect.housing;
     } else {
-      const b = r.buildings.find((x) => x.uid === c.uid);
-      if (b) b.level = Math.max(b.level, c.targetLevel);
-      addNews(game, 'normal', `${shortOf(r)} ${def.name} Lv.${c.targetLevel} 업그레이드 완료.`);
+      const targetUid = c.targetUid ?? c.uid;
+      const b = r.buildings.find((x) => x.uid === targetUid);
+      if (b) {
+        b.level = Math.max(b.level, c.targetLevel);
+        addNews(game, 'normal', `${shortOf(r)} ${def.name} Lv.${b.level} 업그레이드 완료.`);
+      }
     }
   }
   // 노후화
@@ -516,8 +592,8 @@ function tickWorldEvents(game: GameState, abs: number) {
     const base: Record<string, number> = { economy: 100, fx: 100, oil: 100, rate: 60, tariff: 20, shipping: 100, tourist: 100, geopolitics: 25 };
     for (const k of Object.keys(w) as (keyof WorldIndices)[]) {
       const target = k === 'rate' ? 60 : base[k];
-      const drift = k === 'rate' ? 0.08 * (3.0 - w[k]) : 0.08 * (100 - w[k]);
-      const noise = rng.range(-1.5, 1.5);
+      const drift = k === 'rate' ? 0.06 * (3.0 - w[k]) : 0.06 * (100 - w[k]);
+      const noise = rng.range(-2.5, 2.5);
       w[k] = clamp(w[k] + drift + noise, k === 'rate' ? 0.5 : 40, k === 'rate' ? 12 : 200);
       void target;
     }
@@ -692,7 +768,8 @@ export function runMonthly(game: GameState) {
     updateIndices(game, r);
     updatePopulation(game, r);
     r.humanCapital = humanCapital(r);
-    r.slotsTotal = Math.max(r.slotsTotal, slotsUsed(r));
+    // 최대 슬롯은 권역 정의값(기본 건물 + 여유분)으로 고정 — 사용량은 절대 최대치를 넘지 않는다
+    r.slotsTotal = slotsTotalOf(r);
   }
   migratePopulation(game);
 
@@ -754,7 +831,7 @@ export function recalcBudget(game: GameState, r: RegionState) {
   const inc = computeIncome(game, r);
   const cost = computeCost(game, r);
   r.incomeParts = { tax: inc.tax, subsidy: inc.subsidy, tourism: inc.tourism, utility: inc.utility, trade: inc.trade };
-  r.costParts = { upkeep: cost.upkeep, staff: cost.staff, interest: cost.interest, policy: cost.policy };
+  r.costParts = { upkeep: cost.upkeep, staff: cost.staff, admin: cost.admin, interest: cost.interest, policy: cost.policy };
   r.monthlyIncome = inc.total;
   r.monthlyCost = cost.total;
 }
@@ -794,27 +871,51 @@ function updateCompanies(game: GameState, rng: Rng) {
 }
 
 export function updateSupport(game: GameState) {
+  const rng = new Rng(hashSeed(game.seed, game.absoluteDay, 30, 4));
+  const player = game.player;
+  const ruling = game.parties.find((p) => p.isRuling);
+  const rulingSupport = ruling?.support ?? 30;
+
   for (const r of game.regions) {
     const def = REGION_BY_ID[r.defId];
     let sum = 0;
     for (const p of game.parties) {
-      const base = (def.support as Record<string, number>)[p.id] ?? (p.id === CUSTOM_PARTY_ID ? 0.5 : 5);
-      let structural = base;
-      if (p.id === game.player.partyId) structural = base * (1 + game.player.performanceScore / 500);
-      let cur = r.support[p.id] ?? base;
-      cur += 0.04 * (structural - cur);
-      if (r.isPlayer && p.id === game.player.partyId) {
-        cur += 0.004 * (r.happiness - r.base.happiness);
-        cur += 0.002 * (r.economy - r.base.economy);
-        cur -= 0.003 * Math.max(0, r.chaos - r.base.chaos);
+      const base = (def.support as Record<string, number>)[p.id] ?? (p.id === CUSTOM_PARTY_ID ? 0.5 : 4);
+      const cur = r.support[p.id] ?? base;
+      // 구조적 지지 = 권역 성향(55%) + 전국 흐름(45%) — 전국 지지가 흔들리면 권역도 같이 움직인다
+      let target = base * 0.55 + p.support * 0.45;
+
+      // 집권(시장) 정당은 도시 성과에 직접 반응한다
+      if (p.id === r.mayor.partyId) {
+        target += 0.5 * (r.happiness - r.base.happiness);
+        target += 0.3 * (r.economy - r.base.economy);
+        target += 0.22 * (r.safety - r.base.safety);
+        target += 0.12 * (r.tourism - r.base.tourism);
+        target -= 0.6 * Math.max(0, r.chaos - r.base.chaos);
       }
-      cur += corruptionTier(p.corruption).support * 0.2;
-      r.support[p.id] = Math.max(0.5, cur);
+
+      // 내 당: 시장 지지율·임기 성과가 그대로 반영된다
+      if (p.id === player.partyId && r.isPlayer) {
+        target += 0.18 * (player.approval - 45);
+        target += 0.03 * (player.performanceScore - 40);
+      }
+
+      // 부패도 페널티/보너스
+      target += corruptionTier(p.corruption).support;
+
+      // 여당 프리미엄·야당 반사이익
+      if (p.isRuling) target += 0.8;
+      else target += Math.max(0, rulingSupport - 32) * 0.04;
+
+      // 매달 여론 잡음 (같은 시드·같은 달이면 항상 같은 값)
+      target += rng.range(-1.5, 1.5);
+
+      const step = clamp(0.4 * (target - cur), -5, 5);
+      r.support[p.id] = Math.max(0.3, cur + step);
       sum += r.support[p.id];
     }
-    for (const p of game.parties) {
-      r.support[p.id] = (r.support[p.id] / sum) * 100;
-    }
+    const total = Math.max(1, sum);
+    for (const p of game.parties) r.support[p.id] = (r.support[p.id] / total) * 100;
   }
   // 전국 지지율 (인구 가중)
   const totalPop = game.regions.reduce((s, r) => s + r.pop, 0);
@@ -947,6 +1048,9 @@ export function upgradeBuilding(game: GameState, r: RegionState, uid: string): {
   if (b.level >= 3) return { ok: false, reason: '최대 레벨' };
   const def = BUILDING_BY_ID[b.defId];
   if (!def) return { ok: false, reason: '알 수 없는 건물' };
+  if (r.constructions.some((c) => c.kind === 'upgrade' && (c.targetUid ?? c.uid) === uid)) {
+    return { ok: false, reason: '이미 업그레이드 공사 중' };
+  }
   if (r.constructions.length >= 3) return { ok: false, reason: '동시 착공 3건 한도' };
   const cost = Math.round(buildCost(game, r, b.defId) * 0.8);
   if (r.cash < cost) return { ok: false, reason: `예산 부족 (${cost}억)` };
@@ -955,11 +1059,13 @@ export function upgradeBuilding(game: GameState, r: RegionState, uid: string): {
     uid: `up-${uid}-${game.absoluteDay}`,
     defId: b.defId,
     kind: 'upgrade',
+    targetUid: uid,
     targetLevel: b.level + 1,
     daysLeft: Math.round(def.days * 0.6),
     totalDays: Math.round(def.days * 0.6),
     paid: cost,
   });
+  if (r.isPlayer) addNews(game, 'normal', `${shortOf(r)} ${def.name} Lv.${b.level + 1} 증축 착공 (${Math.round(def.days * 0.6)}일, ${cost}억).`);
   return { ok: true };
 }
 
@@ -968,6 +1074,12 @@ export function demolishBuilding(game: GameState, r: RegionState, uid: string): 
   if (!b) return false;
   const def = BUILDING_BY_ID[b.defId];
   r.buildings = r.buildings.filter((x) => x.uid !== uid);
+  // 진행 중인 업그레이드 공사는 철거와 함께 취소하고 투입비 50% 회수
+  const pendingUpgrade = r.constructions.filter((c) => c.kind === 'upgrade' && (c.targetUid ?? c.uid) === uid);
+  if (pendingUpgrade.length > 0) {
+    r.constructions = r.constructions.filter((c) => !pendingUpgrade.some((p) => p.uid === c.uid));
+    r.cash += pendingUpgrade.reduce((s, c) => s + c.paid * 0.5, 0);
+  }
   r.cash += Math.round((def?.cost ?? 100) * 0.3 * unitCostOf(r));
   if (def?.effect.housing) r.housing = Math.max(1, r.housing - def.effect.housing);
   r.env = clamp(r.env - 2, 0, 100);
@@ -1029,7 +1141,16 @@ export function firePolicy(game: GameState, policyId: string, targetRegionId?: s
   }
 
   game.policyCooldowns[policyId] = game.absoluteDay + def.cooldown;
-  game.hand = game.hand.filter((h) => h !== policyId);
+  // 카드의 즉효 지지 효과를 여론에도 반영
+  const supportDelta = (def.approval ?? 0) * 0.4 - (def.chaos ?? 0) * 0.3;
+  if (supportDelta !== 0 && r.support[game.player.partyId] !== undefined) {
+    r.support[game.player.partyId] = Math.max(0.3, r.support[game.player.partyId] + supportDelta);
+  }
+  const slot = game.hand.indexOf(policyId);
+  if (slot >= 0) {
+    game.hand[slot] = null;
+    game.handAges[slot] = 0;
+  }
   addNews(game, 'politics', `[정책] ${def.name} 발동. ${def.side}`);
   return { ok: true, message: `${def.name} 발동` };
 }
@@ -1228,11 +1349,17 @@ function tickElections(game: GameState, abs: number, rng: Rng): boolean {
 export function declareCandidacy(game: GameState): { ok: boolean; reason?: string } {
   const e = game.currentElection;
   if (!e) return { ok: false, reason: '진행 중인 선거가 없습니다' };
+  if (e.phase === 'done') return { ok: false, reason: '이미 개표가 끝난 선거입니다' };
+  if (e.playerRunning) return { ok: false, reason: '이미 출마 등록했습니다' };
   const check = eligibility(game);
-  if (!check.ok) return { ok: false, reason: '출마 조건 미충족' };
+  if (!check.ok) {
+    const miss = check.items.filter((i) => !i.ok).map((i) => i.label).join(' · ');
+    return { ok: false, reason: `출마 조건 미충족 — ${miss}` };
+  }
   e.playerRunning = true;
   e.phase = 'campaign';
   const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  e.campaignFunds = Math.max(e.campaignFunds, Math.round(party.funds / 6));
   const exists = e.candidates.some((c) => c.isPlayer);
   if (!exists) {
     e.candidates.push({
@@ -1298,6 +1425,9 @@ export function finishElection(game: GameState, e: ElectionState, rng: Rng) {
     game.player.trust = trust;
     const fraudParty = game.parties.find((p) => p.id === outcome.fraudulentPartyId)!;
     fraudParty.support = Math.max(0.5, fraudParty.support * 0.12);
+    for (const r of game.regions) {
+      if (r.support[fraudParty.id] !== undefined) r.support[fraudParty.id] = Math.max(0.3, r.support[fraudParty.id] * 0.3);
+    }
     fraudParty.corruption = clamp(fraudParty.corruption + 5, 0, 100);
     pr.chaos = clamp(pr.chaos + 30, 0, 100);
     pr.happiness = clamp(pr.happiness - 25, 0, 100);
@@ -1360,6 +1490,27 @@ export function finishElection(game: GameState, e: ElectionState, rng: Rng) {
 
   game.currentElection = e;
   game.paused = game.autoPauseRules.election ? true : game.paused;
+
+  // 선거 결과가 여론을 흔든다 (다음 달 정산에서 정규화)
+  const bump = (regionId: string, partyId: string, delta: number) => {
+    const rg = game.regions.find((x) => x.id === regionId);
+    if (!rg || rg.support[partyId] === undefined) return;
+    rg.support[partyId] = Math.max(0.3, rg.support[partyId] + delta);
+  };
+  if (e.kind === 'local' && e.regionId) {
+    bump(e.regionId, result.winnerPartyId, 3.5);
+    for (const row of result.rows.slice(1)) bump(e.regionId, row.partyId, -1.2);
+  } else {
+    for (const r of game.regions) {
+      bump(r.id, result.winnerPartyId, 2.2);
+      for (const row of result.rows.slice(1)) bump(r.id, row.partyId, -0.8);
+    }
+  }
+  // 합계 100으로 정규화 (그래프가 바로 맞도록)
+  for (const r of game.regions) {
+    const total = Object.values(r.support).reduce((s, v) => s + v, 0);
+    if (total > 0) for (const k of Object.keys(r.support)) r.support[k] = (r.support[k] / total) * 100;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────

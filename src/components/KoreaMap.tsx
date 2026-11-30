@@ -19,7 +19,7 @@ export function KoreaMap({
 
   return (
     <div className="relative h-full w-full">
-      <svg viewBox="70 25 540 730" className="h-full w-full select-none" role="img" aria-label="대한민국 14개 권역 지도">
+      <svg viewBox="170 8 452 792" className="h-full w-full select-none" role="img" aria-label="대한민국 14개 권역 지도">
         <defs>
           <radialGradient id="mapGlow" cx="50%" cy="40%" r="70%">
             <stop offset="0%" stopColor="#1E3A8A" stopOpacity="0.45" />
@@ -39,15 +39,8 @@ export function KoreaMap({
 
         <rect x="0" y="0" width="620" height="800" fill="url(#mapGlow)" />
 
-        {/* 바다 */}
-        <g opacity="0.25">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <line key={i} x1="40" y1={600 + i * 22} x2="580" y2={600 + i * 22} stroke="#38BDF8" strokeWidth="0.6" strokeDasharray="3 9" />
-          ))}
-        </g>
-
         {/* 울릉·독도 인셋 */}
-        <g>
+        <g pointerEvents="none">
           <rect
             x={ULLEUNG_INSET.x}
             y={ULLEUNG_INSET.y}
@@ -58,9 +51,18 @@ export function KoreaMap({
             stroke="#38BDF855"
             strokeDasharray="5 5"
           />
-          <text x={ULLEUNG_INSET.x + 10} y={ULLEUNG_INSET.y + 17} fontSize="12" fill="#7DD3FC">
+          <text x={ULLEUNG_INSET.x + 10} y={ULLEUNG_INSET.y + 17} fontSize="11" fill="#7DD3FC">
             울릉·독도
           </text>
+        </g>
+
+        {/* 경계 이음새 제거용 밑칠 — 인접 권역 사이 틈을 같은 색 외곽선으로 덮는다 */}
+        <g pointerEvents="none">
+          {MAP_SHAPES.map((shape) => {
+            const region = game.regions.find((r) => r.id === shape.id);
+            const color = parties.find((p) => p.id === region?.mayor.partyId)?.color ?? '#6B7280';
+            return <path key={`seam-${shape.id}`} d={shape.path} fill={color} stroke={color} strokeWidth={2.4} strokeLinejoin="round" opacity={0.55} />;
+          })}
         </g>
 
         {MAP_SHAPES.map((shape) => {
@@ -71,14 +73,15 @@ export function KoreaMap({
           const color = mayorParty?.color ?? '#6B7280';
           const isSelected = selectedId === shape.id;
           const isPlayer = region.isPlayer || game.player.regionId === shape.id;
+          const leadShare = region.support[region.mayor.partyId] ?? 0;
           return (
             <g key={shape.id} className="cursor-pointer" onClick={() => onSelect(shape.id)}>
               <path
                 d={shape.path}
                 fill={color}
-                fillOpacity={isSelected ? 0.95 : isPlayer ? 0.8 : 0.55}
+                fillOpacity={isSelected ? 0.95 : isPlayer ? 0.82 : 0.58 + Math.min(0.2, leadShare / 300)}
                 stroke={isSelected ? '#FDE68A' : isPlayer ? '#FCD34D' : '#0B1220'}
-                strokeWidth={isSelected ? 4 : isPlayer ? 3 : 1.2}
+                strokeWidth={isSelected ? 3.4 : isPlayer ? 2.6 : 1}
                 strokeLinejoin="round"
                 filter={isSelected ? 'url(#softGlow)' : 'url(#mapShadow)'}
                 className="transition-all duration-200 hover:brightness-125"
@@ -88,6 +91,17 @@ export function KoreaMap({
               />
               {shape.small ? (
                 <g pointerEvents="none">
+                  <line
+                    x1={shape.anchorX ?? shape.labelX}
+                    y1={shape.anchorY ?? shape.labelY}
+                    x2={shape.labelX}
+                    y2={shape.labelY}
+                    stroke="#F8FAFC"
+                    strokeOpacity={0.45}
+                    strokeWidth={1}
+                    strokeDasharray="2 2"
+                  />
+                  <circle cx={shape.anchorX ?? shape.labelX} cy={shape.anchorY ?? shape.labelY} r={2.4} fill={color} stroke="#0B1220" strokeWidth={1} />
                   <rect
                     x={shape.labelX - ((def?.short.length ?? 2) * 7 + 10)}
                     y={shape.labelY - 11}
@@ -95,9 +109,9 @@ export function KoreaMap({
                     height={22}
                     rx={11}
                     fill="#0B1220"
-                    fillOpacity={0.82}
+                    fillOpacity={0.88}
                     stroke={isSelected ? '#FDE68A' : color}
-                    strokeOpacity={0.75}
+                    strokeOpacity={0.8}
                     strokeWidth={1}
                   />
                   <text x={shape.labelX} y={shape.labelY + 5} textAnchor="middle" fontSize={14} fontWeight={800} fill="#F8FAFC">
@@ -140,20 +154,20 @@ export function KoreaMap({
         {(() => {
           const shape = byId[game.player.regionId];
           if (!shape) return null;
+          const px = shape.small ? shape.anchorX ?? shape.labelX : shape.labelX;
+          const py = shape.small ? shape.anchorY ?? shape.labelY : shape.labelY + 30;
           return (
             <g pointerEvents="none">
-              <circle cx={shape.labelX} cy={shape.labelY - 26} r="5" fill="#FCD34D">
+              <circle cx={px} cy={py} r="5" fill="#FCD34D">
                 <animate attributeName="r" values="4;7;4" dur="1.8s" repeatCount="indefinite" />
               </circle>
             </g>
           );
         })()}
 
-        {/* 독도 표식은 인셋 제목으로 대체 */}
-
         {!compact && (
-          <text x="90" y="740" fontSize="13" fill="#64748B">
-            색상 = 집권 정당 · 노란 테두리 = 내 도시
+          <text x="180" y="780" fontSize="12" fill="#64748B">
+            색상 = 시장 정당 · 노란 테두리 = 내 도시
           </text>
         )}
       </svg>
@@ -167,7 +181,7 @@ export function PartyLegend({ game, className }: { game: GameState; className?: 
       {game.parties.map((p) => (
         <span key={p.id} className="inline-flex items-center gap-1">
           <span className="inline-block h-2 w-2 rounded-full" style={{ background: p.color }} />
-          {p.short} {p.support.toFixed(0)}%
+          {p.short} {p.support.toFixed(1)}%
         </span>
       ))}
     </div>

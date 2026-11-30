@@ -53,11 +53,32 @@ describe('장기 밸런스 시뮬레이션', () => {
     expect(startCash).toBeGreaterThan(0);
   });
 
+  it('무행동 4년 재정이 무한 흑자로 폭주하지 않는다 (긴장감 유지)', () => {
+    for (const rid of ['seoul', 'gyeonggi', 'busan', 'jeonnam']) {
+      const game = makeGame({ regionId: rid, seed: 2027 });
+      const r = game.regions.find((x) => x.id === rid)!;
+      const startCash = r.cash;
+      runDays(game, 1440);
+      // 손 놓고 있어도 현금이 수천억씩 쌓이지 않는다
+      expect(r.cash).toBeLessThan(startCash + 2000);
+      // 적자면 지방채로 버티는 구조
+      if (r.cash < startCash) expect(r.debt).toBeGreaterThanOrEqual(0);
+      const margin = (r.monthlyIncome - r.monthlyCost) / Math.max(1, r.monthlyIncome);
+      expect(Math.abs(margin)).toBeLessThan(0.35);
+    }
+  });
+
   it('10년을 돌려도 예외 없이 진행된다 (야인 루프 포함)', () => {
     const game = makeGame({ regionId: 'jeju', seed: 4242, difficulty: 'hard' });
     runDays(game, 3600);
     expect(hasNaN(game)).toBe(false);
     expect(game.electionHistory.length).toBeGreaterThanOrEqual(3);
     expect(game.regions).toHaveLength(14);
+    // 10년 뒤에도 재정이 발산하지 않는다
+    for (const r of game.regions) {
+      expect(Math.abs(r.cash)).toBeLessThan(20000);
+      expect(r.debt).toBeGreaterThanOrEqual(0);
+      expect(r.debt).toBeLessThan(40000);
+    }
   });
 });

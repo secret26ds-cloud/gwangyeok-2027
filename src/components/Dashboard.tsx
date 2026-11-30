@@ -1,11 +1,59 @@
-import type { GameState, RegionState } from '../sim/types';
+import type { BuildingDef, GameState, RegionState } from '../sim/types';
 import { REGION_BY_ID } from '../data/regions';
-import { BUILDING_BY_ID } from '../data/buildings';
-import { housingIndex, humanCapital, infraScore } from '../sim/economy';
-import { slotsUsed } from '../sim/ai';
+import { BUILDING_BY_ID, CATEGORY_META } from '../data/buildings';
+import { housingIndex, humanCapital, infraScore, upkeepLevelFactor, unitCostOf } from '../sim/economy';
+import { BALANCE } from '../data/balance';
+import { slotsTotalOf, slotsUsed } from '../sim/ai';
 import { COMPANY_BY_ID } from '../data/companies';
 import { useGame } from '../store/gameStore';
 import { Bar, Button, Chip, Panel, Sparkline, Stat, cx, fmt } from './ui';
+
+const CATEGORY_HEX: Record<string, string> = {
+  industry: '#F59E0B',
+  housing: '#38BDF8',
+  transport: '#22D3EE',
+  security: '#818CF8',
+  welfare: '#F472B6',
+  tourism: '#34D399',
+  energy: '#FACC15',
+};
+
+const EFFECT_LABEL: Record<string, string> = {
+  housing: '주거',
+  economy: '경제',
+  jobs: '일자리',
+  safety: '치안',
+  env: '환경',
+  tourism: '관광',
+  welfare: '복지',
+  happiness: '행복',
+  culture: '문화',
+  medical: '의료',
+  edu: '교육',
+  chaos: '혼잡',
+  humanCapital: '인적',
+  logistics: '물류',
+  disaster: '재난',
+  approval: '지지',
+  politicalCapital: '정치',
+};
+
+/** 타일 대표 효과 — 값이 가장 큰 항목 하나 */
+function primaryEffect(bd: BuildingDef, level: number): { label: string; text: string } | null {
+  let best: { key: string; value: number } | null = null;
+  for (const [key, value] of Object.entries(bd.effect)) {
+    if (typeof value !== 'number' || !EFFECT_LABEL[key]) continue;
+    if (!best || Math.abs(value) > Math.abs(best.value)) best = { key, value };
+  }
+  if (!best) return null;
+  const scaled = best.value * (1 + 0.6 * (level - 1));
+  const sign = scaled > 0 ? '+' : '';
+  return { label: EFFECT_LABEL[best.key], text: `${sign}${Math.round(scaled * 10) / 10}` };
+}
+
+function monthlyUpkeep(bd: BuildingDef, level: number, region: RegionState): number {
+  return bd.upkeep * upkeepLevelFactor(level) * unitCostOf(region) * BALANCE.finance.upkeepCoef;
+}
 
 export function Dashboard({ game }: { game: GameState }) {
   const region = game.regions.find((r) => r.id === game.player.regionId)!;
@@ -17,6 +65,8 @@ export function Dashboard({ game }: { game: GameState }) {
 
   const def = REGION_BY_ID[region.defId];
   const used = slotsUsed(region);
+  const totalSlots = Math.max(region.slotsTotal, slotsTotalOf(region));
+  const free = Math.max(0, totalSlots - used);
   const net = region.monthlyIncome - region.monthlyCost;
   const occupancy = Math.min(100, (region.pop / region.housing) * 100);
 
@@ -97,6 +147,7 @@ export function Dashboard({ game }: { game: GameState }) {
               <div className="mb-1 text-[10px] font-semibold text-slate-400">세출 {fmt(region.monthlyCost)}억</div>
               <Line label="유지비" value={region.costParts.upkeep} max={region.monthlyCost} color="#F87171" />
               <Line label="인건비" value={region.costParts.staff} max={region.monthlyCost} color="#FB923C" />
+              <Line label="행정·복지" value={region.costParts.admin} max={region.monthlyCost} color="#FBBF24" />
               <Line label="이자" value={region.costParts.interest} max={region.monthlyCost} color="#E879F9" />
               <Line label="정책" value={region.costParts.policy} max={region.monthlyCost} color="#94A3B8" />
             </div>
@@ -108,69 +159,99 @@ export function Dashboard({ game }: { game: GameState }) {
         </Panel>
 
         <Panel
-          title={`부지 슬롯 ${used}/${region.slotsTotal}`}
+          title={`부지 슬롯 ${used}/${totalSlots}`}
           right={
             <Button variant="primary" onClick={() => setBuildOpen(true)} className="px-2 py-1 text-[11px]">
               + 건설
             </Button>
           }
         >
-          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-4">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-3">
             {region.buildings.map((b) => {
               const bd = BUILDING_BY_ID[b.defId];
+              const meta = CATEGORY_META.find((c) => c.id === bd?.category);
+              const hex = CATEGORY_HEX[bd?.category ?? 'industry'] ?? '#38BDF8';
+              const eff = bd ? primaryEffect(bd, b.level) : null;
+              const upkeep = bd ? monthlyUpkeep(bd, b.level, region) : 0;
+              const upgrading = region.constructions.some((c) => c.kind === 'upgrade' && (c.targetUid ?? c.uid) === b.uid);
+              const canUpgrade = b.level < 3;
               return (
                 <button
                   key={b.uid}
                   type="button"
-                  title={`${bd?.name} Lv.${b.level} · 상태 ${b.condition}%`}
+                  title={`${bd?.name} Lv.${b.level} · 상태 ${b.condition}%\n유지비 ${upkeep.toFixed(1)}억/월\n좌클릭 = 업그레이드 / 우클릭 = 철거`}
                   onClick={() => {
-                    if (confirm(`${bd?.name} Lv.${b.level}\n업그레이드 하시겠습니까? (건설비 80% · 효과 +60%)`)) {
-                      const res = upgrade(b.uid);
-                      void res;
+                    if (upgrading) {
+                      showToast('이미 업그레이드 공사 중입니다');
+                      return;
                     }
+                    if (!canUpgrade) {
+                      showToast('최대 레벨(Lv.3)입니다');
+                      return;
+                    }
+                    if (confirm(`${bd?.name} Lv.${b.level} → Lv.${b.level + 1} 증축\n건설비 80% · 효과 +60% · 유지비 증가`)) upgrade(b.uid);
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (confirm(`${bd?.name} 철거? (건설비 30% 회수, 환경 -2)`)) demolish(b.uid);
                   }}
-                  className="flex aspect-square flex-col items-center justify-center rounded-lg border border-white/10 bg-white/5 p-1 text-center hover:bg-white/15"
+                  className="relative flex min-h-[82px] flex-col items-start justify-between overflow-hidden rounded-xl border p-1.5 text-left transition hover:brightness-125"
+                  style={{ borderColor: `${hex}55`, background: `linear-gradient(155deg, ${hex}26, rgba(255,255,255,0.03) 70%)` }}
                 >
-                  <span className="line-clamp-2 text-[9px] leading-tight text-slate-200">{bd?.name}</span>
-                  <span className="text-[8px] text-amber-300">Lv.{b.level}</span>
+                  <span className="absolute right-1 top-1 rounded bg-black/45 px-1 text-[8px] font-bold tabular-nums text-amber-300">
+                    Lv.{b.level}
+                  </span>
+                  <span className="text-[13px] leading-none">{meta?.icon ?? '🏢'}</span>
+                  <span className="mt-0.5 line-clamp-2 text-[9px] font-semibold leading-tight text-slate-100">{bd?.name}</span>
+                  <span className="mt-0.5 flex w-full items-center justify-between text-[8px] tabular-nums">
+                    <span style={{ color: hex }}>{eff ? `${eff.label} ${eff.text}` : '효과 —'}</span>
+                    <span className="text-slate-400">−{upkeep.toFixed(1)}억</span>
+                  </span>
+                  {upgrading && (
+                    <span className="absolute inset-x-0 bottom-0 bg-sky-500/30 py-0.5 text-center text-[8px] text-sky-100">증축 중</span>
+                  )}
                 </button>
               );
             })}
-            {region.constructions.map((c) => {
-              const bd = BUILDING_BY_ID[c.defId];
-              const pct = 100 - (c.daysLeft / c.totalDays) * 100;
-              return (
-                <button
-                  key={c.uid}
-                  type="button"
-                  onClick={() => {
-                    if (confirm(`${bd?.name} 건설 취소? (투입비 50% 회수)`)) cancelBuild(c.uid);
-                  }}
-                  className="relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-lg border border-dashed border-sky-400/50 bg-sky-500/10 p-1 text-center"
-                >
-                  <span className="absolute bottom-0 left-0 h-1 bg-sky-400" style={{ width: `${pct}%` }} />
-                  <span className="line-clamp-2 text-[9px] leading-tight text-sky-200">{bd?.name}</span>
-                  <span className="text-[8px] text-sky-300">D-{c.daysLeft}</span>
-                </button>
-              );
-            })}
-            {Array.from({ length: Math.max(0, Math.min(12, region.slotsTotal - used)) }).map((_, i) => (
+            {region.constructions
+              .filter((c) => c.kind === 'build')
+              .map((c) => {
+                const bd = BUILDING_BY_ID[c.defId];
+                const meta = CATEGORY_META.find((x) => x.id === bd?.category);
+                const hex = CATEGORY_HEX[bd?.category ?? 'industry'] ?? '#38BDF8';
+                const pct = 100 - (c.daysLeft / c.totalDays) * 100;
+                return (
+                  <button
+                    key={c.uid}
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`${bd?.name} 건설 취소? (투입비 50% 회수)`)) cancelBuild(c.uid);
+                    }}
+                    className="relative flex min-h-[82px] flex-col items-start justify-between overflow-hidden rounded-xl border border-dashed border-sky-400/50 bg-sky-500/10 p-1.5 text-left"
+                  >
+                    <span className="text-[13px] leading-none opacity-70">{meta?.icon ?? '🏗️'}</span>
+                    <span className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-sky-100">{bd?.name}</span>
+                    <span className="text-[8px] tabular-nums text-sky-300">공사 D-{c.daysLeft}</span>
+                    <span className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
+                      <span className="block h-full" style={{ width: `${pct}%`, background: hex }} />
+                    </span>
+                  </button>
+                );
+              })}
+            {Array.from({ length: Math.min(12, free) }).map((_, i) => (
               <button
                 key={`empty-${i}`}
                 type="button"
                 onClick={() => setBuildOpen(true)}
-                className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-white/15 text-lg text-slate-600 hover:border-sky-400 hover:text-sky-400"
+                className="flex min-h-[82px] items-center justify-center rounded-xl border border-dashed border-white/15 text-lg text-slate-600 hover:border-sky-400 hover:text-sky-400"
               >
                 +
               </button>
             ))}
           </div>
           <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-slate-500">
-            <span>건설 중 {region.constructions.length}/3</span>
+            <span>여유 {free}칸</span>
+            <span>· 건설 중 {region.constructions.length}/3</span>
             <span>· 탭 = 업그레이드 / 길게(우클릭) = 철거</span>
           </div>
         </Panel>
@@ -187,7 +268,10 @@ export function Dashboard({ game }: { game: GameState }) {
                 return (
                   <li key={c.uid}>
                     <div className="mb-0.5 flex justify-between text-[11px]">
-                      <span className="text-slate-200">{bd?.name}</span>
+                      <span className="text-slate-200">
+                        {bd?.name}
+                        {c.kind === 'upgrade' && <span className="ml-1 text-amber-300">Lv.{c.targetLevel} 증축</span>}
+                      </span>
                       <span className="tabular-nums text-slate-400">
                         {c.totalDays - c.daysLeft}/{c.totalDays}일
                       </span>
