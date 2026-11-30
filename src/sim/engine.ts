@@ -226,7 +226,9 @@ export function setupGame(opts: StartOptions): GameState {
     const mayorParty = sorted[0][0];
     r.mayor = {
       partyId: mayorParty,
-      name: r.isPlayer ? opts.characterName : `${rng.pick(['김', '이', '박', '최', '정', '강'])}${rng.pick(['시장', '도지사'])}`,
+      name: r.isPlayer
+        ? opts.characterName
+        : `${rng.pick(['김', '이', '박', '최', '정', '강', '조', '윤'])}${rng.pick(['민준', '서연', '도현', '지우', '태호', '예린', '재현', '하윤', '성민', '나연'])}`,
       approval: 55,
       termStart: -360,
       termEnd: absoluteFromDate(2030, 6, 5),
