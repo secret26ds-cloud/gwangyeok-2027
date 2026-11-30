@@ -5,6 +5,9 @@ import { createRoot, Root } from 'react-dom/client';
 import React from 'react';
 import App from '../App';
 import { useGame } from '../store/gameStore';
+import { setupGame } from '../sim/engine';
+import { createPresidentialElection } from '../sim/elections';
+import { absoluteFromDate, dateFromAbsolute } from '../sim/calendar';
 
 // jsdom 환경에서 실제로 화면을 마운트해 렌더 오류가 없는지 확인한다.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -126,5 +129,40 @@ describe('앱 렌더링 스모크 테스트', () => {
     clickText('다음');
     clickText('2027년 6월 1일 시작');
     expect(window.localStorage.getItem('gwangyeok2027.save.v1')).toBeTruthy();
+  });
+
+  it('선거 탭에서 당 자금을 캠페인 자금으로 지원할 수 있다', () => {
+    // 대선 등록 기간 상태의 게임을 직접 만들어 마운트한다
+    const base = setupGame({
+      seed: 7,
+      difficulty: 'normal',
+      regionId: 'seoul',
+      partyId: 'minsa',
+      rulingPartyId: 'yusu',
+      characterName: '김한울',
+      age: 45,
+      gender: 'male',
+      background: 'bureaucrat',
+    });
+    const openDay = absoluteFromDate(2032, 3, 3) - 150;
+    base.absoluteDay = openDay;
+    base.date = dateFromAbsolute(openDay);
+    base.currentElection = createPresidentialElection(base, absoluteFromDate(2032, 3, 3));
+    const party = base.parties.find((p) => p.id === 'minsa')!;
+    party.funds = 400;
+    base.currentElection.campaignFunds = 0;
+    act(() => {
+      useGame.setState({ game: base, tick: 1, tab: 'election' });
+    });
+    act(() => root.render(React.createElement(App)));
+
+    expect(container.textContent).toContain('캠페인 자금');
+    expect(container.textContent).toContain('당 자금 → 캠페인 자금 지원');
+    expect(container.textContent).toContain('+30억 지원');
+
+    clickText('+100억 지원');
+    const after = useGame.getState().game!;
+    expect(after.parties.find((p) => p.id === 'minsa')!.funds).toBe(300);
+    expect(after.currentElection!.campaignFunds).toBe(100);
   });
 });
