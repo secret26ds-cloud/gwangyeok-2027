@@ -32,6 +32,9 @@ export function KoreaMap({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
+          <filter id="mapShadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000" floodOpacity="0.45" />
+          </filter>
         </defs>
 
         <rect x="0" y="0" width="620" height="800" fill="url(#mapGlow)" />
@@ -85,7 +88,7 @@ export function KoreaMap({
                 stroke={isSelected ? '#FDE68A' : isPlayer ? '#FCD34D' : '#0B1220'}
                 strokeWidth={isSelected ? 4 : isPlayer ? 3 : 1.2}
                 strokeLinejoin="round"
-                filter={isSelected ? 'url(#softGlow)' : undefined}
+                filter={isSelected ? 'url(#softGlow)' : 'url(#mapShadow)'}
                 className="transition-all duration-200 hover:brightness-125"
                 tabIndex={0}
                 role="button"
@@ -133,6 +136,14 @@ export function KoreaMap({
             </g>
           );
         })()}
+
+        {/* 독도 */}
+        <g pointerEvents="none">
+          <circle cx={556} cy={150} r="2.2" fill="#93C5FD" />
+          <text x={556} y={142} fontSize="7" textAnchor="middle" fill="#93C5FD">
+            독도
+          </text>
+        </g>
 
         {!compact && (
           <text x="30" y="770" fontSize="11" fill="#64748B">

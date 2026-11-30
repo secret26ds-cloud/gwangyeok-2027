@@ -1,6 +1,7 @@
 import type { ElectionState, GameState } from '../sim/types';
 import { candidateCoeff, eligibility, gradeOf } from '../sim/elections';
 import { electionLabel } from '../sim/calendar';
+import { dateFromAbsolute } from '../sim/calendar';
 import { useGame } from '../store/gameStore';
 import { Bar, Button, Chip, Panel, cx } from './ui';
 
@@ -22,7 +23,9 @@ export function ElectionRoom({ game }: { game: GameState }) {
           {next ? (
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-sm font-bold text-slate-100">{electionLabel(next.kind, game.date.year + Math.floor((next.dateDay - game.absoluteDay) / 360))}</div>
+                <div className="text-sm font-bold text-slate-100">
+                  {electionLabel(next.kind, dateFromAbsolute(next.dateDay).year)}
+                </div>
                 <div className="text-[11px] text-slate-500">D-{next.dateDay - game.absoluteDay}</div>
               </div>
               <div className="text-right">
@@ -38,7 +41,7 @@ export function ElectionRoom({ game }: { game: GameState }) {
 
       {e && (
         <Panel
-          title={`${electionLabel(e.kind, game.date.year)} · ${e.kind === 'local' ? '내 지역구' : '전국'}`}
+          title={`${electionLabel(e.kind, dateFromAbsolute(e.dateDay).year)} · ${e.kind === 'local' ? '내 지역구' : '전국'}`}
           right={<Chip color={e.phase === 'done' ? '#94A3B8' : '#F59E0B'}>{e.phase === 'done' ? '개표 완료' : `D-${Math.max(0, e.dateDay - game.absoluteDay)}`}</Chip>}
         >
           <div className="mb-2 flex flex-wrap gap-1">

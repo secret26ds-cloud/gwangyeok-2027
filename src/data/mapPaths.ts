@@ -24,18 +24,18 @@ export const MAP_SHAPES: MapShape[] = [
   },
   {
     id: 'incheon',
-    path: 'M110,156 L156,148 L164,186 L140,206 L110,196 Z',
+    path: 'M102,148 L158,140 L170,186 L140,212 L102,198 Z',
     labelX: 128,
-    labelY: 182,
-    labelSize: 9,
+    labelY: 180,
+    labelSize: 10,
     small: true,
   },
   {
     id: 'seoul',
-    path: 'M186,146 L222,140 L230,170 L218,192 L188,190 L178,166 Z',
+    path: 'M180,140 L228,134 L238,172 L220,200 L182,198 L170,166 Z',
     labelX: 204,
-    labelY: 170,
-    labelSize: 9,
+    labelY: 172,
+    labelSize: 10,
     small: true,
   },
   {
@@ -52,10 +52,10 @@ export const MAP_SHAPES: MapShape[] = [
   },
   {
     id: 'sejong',
-    path: 'M196,258 L228,254 L232,280 L204,288 L190,274 Z',
-    labelX: 210,
-    labelY: 272,
-    labelSize: 8,
+    path: 'M190,250 L236,246 L240,282 L204,296 L184,276 Z',
+    labelX: 212,
+    labelY: 274,
+    labelSize: 9,
     small: true,
   },
   {
@@ -81,7 +81,7 @@ export const MAP_SHAPES: MapShape[] = [
     path: 'M400,470 L440,464 L450,496 L428,516 L398,504 Z',
     labelX: 424,
     labelY: 492,
-    labelSize: 9,
+    labelSize: 10,
     small: true,
   },
   {

@@ -357,7 +357,7 @@ export function setupGame(opts: StartOptions): GameState {
   }
 
   addNews(game, 'normal', `2027년 6월 1일 — ${REGION_BY_ID[opts.regionId].name} ${opts.characterName} ${partyName(parties, opts.partyId)} 후보, ${REGION_BY_ID[opts.regionId].short} 시장 취임.`);
-  addNews(game, 'politics', `${parties.find((p) => p.isRuling)?.name}이(가) 여당, ${REGION_BY_ID[opts.regionId].short}은(는) ${parties.find((p) => p.id === opts.partyId)?.name} 소속 시장.`);
+  addNews(game, 'politics', `여당 ${parties.find((p) => p.isRuling)?.name} 출범 · ${REGION_BY_ID[opts.regionId].short} 시장은 ${parties.find((p) => p.id === opts.partyId)?.name} 소속.`);
   addNews(game, 'world', '세계 경제지수 100, 유가·환율 안정세. 첫 지방선거는 2030년 6월 5일.');
 
   return game;
@@ -581,7 +581,7 @@ function dailyEventCheck(game: GameState, rng: Rng): boolean {
         kind: 'company',
         defId: company,
         title: `${COMPANY_BY_ID[company].name} 유치 제안`,
-        body: `${companyName(company)}이(가) ${shortOf(r)}에 투자를 검토 중입니다. 인센티브를 제시해 유치를 확정할 수 있습니다.`,
+        body: `${companyName(company)}가 ${shortOf(r)}에 투자를 검토 중입니다. 인센티브를 제시해 유치를 확정할 수 있습니다.`,
         choices: [
           { label: '적극 유치', desc: '세제 감면 + 부지 무상 (부패 +8, 점수 +14)' },
           { label: '표준 협상', desc: '세금 3년 감면 (부패 +3, 점수 +4)' },
@@ -607,7 +607,7 @@ function dailyEventCheck(game: GameState, rng: Rng): boolean {
         kind: 'citizen',
         defId: ev,
         title: def.name,
-        body: `${shortOf(r)}에서 ${def.name} 이(가) 발생했습니다. 대응을 선택하세요.`,
+        body: `${shortOf(r)} — ${def.name} 발생. 대응을 선택하세요.`,
         choices: def.choices.map((c) => ({ label: c.label, desc: c.desc })),
         createdDay: game.absoluteDay,
         regionId: r.id,
@@ -1417,6 +1417,22 @@ export function presidentAction(game: GameState, policyId: string, regionId?: st
 // 업적 / 엔딩
 // ─────────────────────────────────────────────────────────────
 
+export const ACHIEVEMENTS: Record<string, string> = {
+  first: '첫 삽 — 첫 건물 완공',
+  builder: '도시 설계자 — 건물 20개 완공',
+  pop10m: '인구 1천만',
+  hunter: '기업 사냥꾼 — 기업 5개 유치',
+  tour: '관광 1번지 — 관광 120',
+  green: '그린 시티 — 환경 90',
+  econ: '경제 대국 — 경제 130',
+  president: '대한민국 대통령',
+  fraudking: '부패의 왕 — 부정선거로 당선',
+  reelected: '재선',
+  clean: '청렴한 손 — 부패 10 미만 4년',
+  collapsed: '몰락 — 시민 신뢰 붕괴',
+  island: '섬에서 대통령',
+};
+
 function checkAchievements(game: GameState) {
   const add = (id: string, label: string) => {
     if (!game.achievements.includes(id)) {
@@ -1425,18 +1441,22 @@ function checkAchievements(game: GameState) {
     }
   };
   const pr = game.regions.find((r) => r.id === game.player.regionId)!;
-  if (game.stats.buildingsBuilt >= 1) add('first', '첫 삽 — 첫 건물 완공');
-  if (game.stats.buildingsBuilt >= 20) add('builder', '도시 설계자 — 건물 20개 완공');
-  if (pr.pop >= 1000) add('pop10m', '인구 1천만');
-  if (game.stats.companiesAttracted >= 5) add('hunter', '기업 사냥꾼 — 기업 5개 유치');
-  if (pr.tourism >= 120) add('tour', '관광 1번지 — 관광 120');
-  if (pr.env >= 90) add('green', '그린 시티 — 환경 90');
-  if (pr.economy >= 130) add('econ', '경제 대국 — 경제 130');
-  if (game.player.isPresident) add('president', '대한민국 대통령');
-  if (game.stats.fraudTriggered > 0) add('fraudking', '부패의 왕 — 부정선거로 당선');
-  if (game.player.isIncumbent && game.electionHistory.some((e) => e.kind === 'local' && e.playerWon)) add('reelected', '재선');
+  if (game.stats.buildingsBuilt >= 1) add('first', ACHIEVEMENTS.first);
+  if (game.stats.buildingsBuilt >= 20) add('builder', ACHIEVEMENTS.builder);
+  if (game.player.isPresident) add('president', ACHIEVEMENTS.president);
+  if (game.player.isPresident && REGION_BY_ID[game.player.regionId]?.tags.includes('도서')) add('island', ACHIEVEMENTS.island);
+  if (game.stats.fraudTriggered > 0) add('fraudking', ACHIEVEMENTS.fraudking);
+  if (game.player.isIncumbent && game.electionHistory.some((e) => e.kind === 'local' && e.playerWon)) add('reelected', ACHIEVEMENTS.reelected);
+
+  // 초기값만으로 즉시 달성되는 업적을 막기 위해 반년 뒤부터 판정
+  if (game.absoluteDay < 180) return;
+  if (pr.pop >= 1000) add('pop10m', ACHIEVEMENTS.pop10m);
+  if (game.stats.companiesAttracted >= 5) add('hunter', ACHIEVEMENTS.hunter);
+  if (pr.tourism >= 120) add('tour', ACHIEVEMENTS.tour);
+  if (pr.env >= 90) add('green', ACHIEVEMENTS.green);
+  if (pr.economy >= 130) add('econ', ACHIEVEMENTS.econ);
   const party = game.parties.find((p) => p.id === game.player.partyId)!;
-  if (party.corruption < 10 && game.absoluteDay > 4 * 360) add('clean', '청렴한 손');
-  if (game.player.trust <= -30) add('collapsed', '몰락 — 시민 신뢰 붕괴');
+  if (party.corruption < 10 && game.absoluteDay > 4 * 360) add('clean', ACHIEVEMENTS.clean);
+  if (game.player.trust <= -30) add('collapsed', ACHIEVEMENTS.collapsed);
   void gradeOf;
 }

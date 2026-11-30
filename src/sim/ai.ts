@@ -1,6 +1,6 @@
 import type { GameState, RegionState } from './types';
 import { BUILDING_BY_ID } from '../data/buildings';
-import { DIFFICULTY } from '../data/balance';
+import { DIFFICULTY, INFRA_LABEL } from '../data/balance';
 import { computeCost, unitCostOf } from './economy';
 import { Rng } from './rng';
 
@@ -72,7 +72,7 @@ export function canBuild(game: GameState, r: RegionState, defId: string): { ok: 
         continue;
       }
       const grade = r.infra[k as keyof typeof r.infra];
-      if (grade < need) return { ok: false, reason: `${k} ${need} 필요 · 현재 ${grade}` };
+      if (grade < need) return { ok: false, reason: `${INFRA_LABEL[k as keyof typeof INFRA_LABEL] ?? k} ${need} 필요 · 현재 ${grade}` };
     }
   }
   const cost = buildCost(game, r, defId);

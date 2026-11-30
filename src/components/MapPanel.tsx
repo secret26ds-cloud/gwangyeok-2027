@@ -3,7 +3,6 @@ import { REGION_BY_ID } from '../data/regions';
 import { BUILDING_BY_ID } from '../data/buildings';
 import { corruptionTier } from '../sim/corruption';
 import { attraction, housingIndex, humanCapital, infraScore } from '../sim/economy';
-import { PARTY_COLOR } from '../data/parties';
 import { Bar, Button, Chip, Panel, cx, fmt } from './ui';
 import { useGame } from '../store/gameStore';
 
@@ -79,7 +78,9 @@ export function MapPanel({ game, selected }: { game: GameState; selected: string
         </Button>
       </div>
       <div className={cx('mt-1 text-center text-[9px]', party && party.corruption >= 80 ? 'text-red-400' : 'text-slate-600')}>
-        {party && party.corruption >= 80 ? '이 정당은 부정선거 위험 구간입니다' : `이 도시 부패 ${party?.corruption.toFixed(0) ?? 0} · ${PARTY_COLOR[party?.id ?? ''] ? '' : ''}`}
+        {party && party.corruption >= 80
+          ? '이 정당은 부정선거 위험 구간(부패 80↑)입니다'
+          : `이 도시 집권당 부패도 ${party?.corruption.toFixed(0) ?? 0}`}
       </div>
     </Panel>
   );

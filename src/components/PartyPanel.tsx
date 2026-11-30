@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { GameState } from '../sim/types';
 import { POLICY_DEFS } from '../data/policies';
 import { corruptionTier } from '../sim/corruption';
+import { ACHIEVEMENTS } from '../sim/engine';
 import { REGION_DEFS } from '../data/regions';
 import { useGame } from '../store/gameStore';
 import { Bar, Button, Chip, Panel, cx, fmt } from './ui';
@@ -144,7 +145,7 @@ export function PartyPanel({ game }: { game: GameState }) {
           {game.achievements.length === 0 && <span className="text-[11px] text-slate-500">아직 달성한 업적이 없습니다.</span>}
           {game.achievements.map((a) => (
             <Chip key={a} color="#FBBF24">
-              🏅 {a}
+              🏅 {ACHIEVEMENTS[a] ?? a}
             </Chip>
           ))}
         </div>

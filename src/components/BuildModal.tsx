@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { BuildingCategory, GameState } from '../sim/types';
 import { BUILDING_DEFS, CATEGORY_META } from '../data/buildings';
+import { REGION_BY_ID } from '../data/regions';
 import { buildCost, canBuild, freeSlots } from '../sim/ai';
 import { useGame } from '../store/gameStore';
 import { Button, Modal, Chip, cx, fmt } from './ui';
@@ -19,7 +20,7 @@ export function BuildModal({ game }: { game: GameState }) {
   );
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title={`건설 · ${region.id} (여유 슬롯 ${freeSlots(region)})`} wide>
+    <Modal open={open} onClose={() => setOpen(false)} title={`건설 · ${REGION_BY_ID[region.defId]?.short ?? region.id} (여유 슬롯 ${freeSlots(region)})`} wide>
       <div className="mb-2 flex flex-wrap gap-1">
         {CATEGORY_META.map((c) => (
           <button

@@ -73,7 +73,7 @@ export function Dashboard({ game }: { game: GameState }) {
             max={100}
             color={occupancy > 100 ? '#EF4444' : occupancy > 95 ? '#F59E0B' : '#22C55E'}
             label={`주거 여유 (${housingIndex(region).toFixed(0)}점)`}
-            showValue={`${fmt(region.pop, 1)} / ${fmt(region.housing, 0)}만`}
+            showValue={`${fmt(region.pop, 1)} / ${fmt(region.housing, 1)}만`}
           />
         </div>
       </Panel>
