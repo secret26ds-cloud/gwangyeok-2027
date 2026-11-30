@@ -1,5 +1,6 @@
 import type { ElectionState, GameState } from '../sim/types';
 import { candidateCoeff, eligibility, gradeOf, presidentialRunStatus } from '../sim/elections';
+import { CAMPAIGN_FUND_STEPS } from '../sim/engine';
 import { electionLabel } from '../sim/calendar';
 import { dateFromAbsolute } from '../sim/calendar';
 import { useGame } from '../store/gameStore';
@@ -8,6 +9,7 @@ import { Bar, Button, Chip, Panel, cx } from './ui';
 export function ElectionRoom({ game }: { game: GameState }) {
   const campaign = useGame((s) => s.campaign);
   const run = useGame((s) => s.run);
+  const fund = useGame((s) => s.fundCampaign);
   const e = game.currentElection;
   const next = game.elections.find((x) => x.dateDay > game.absoluteDay);
   const elig = eligibility(game);
@@ -72,6 +74,7 @@ export function ElectionRoom({ game }: { game: GameState }) {
 
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-slate-400">캠페인 자금 {e.campaignFunds}억</span>
+                <span className="text-[10px] text-slate-500">· 당 자금 {Math.round(party.funds)}억</span>
                 {!e.playerRunning && e.kind === 'presidential' && (
                   <Button
                     variant="primary"
@@ -88,6 +91,42 @@ export function ElectionRoom({ game }: { game: GameState }) {
                     지방선거 출마
                   </Button>
                 )}
+              </div>
+
+              <div className="mt-2 rounded-xl border border-white/10 bg-black/25 p-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-semibold text-slate-300">당 자금 → 캠페인 자금 지원</span>
+                  <span className="text-[10px] tabular-nums text-slate-500">
+                    당 자금 {Math.round(party.funds)}억 · 캠페인 {e.campaignFunds}억
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {CAMPAIGN_FUND_STEPS.map((amount) => {
+                    const disabled = party.funds < amount;
+                    return (
+                      <Button
+                        key={amount}
+                        onClick={() => fund(amount)}
+                        disabled={disabled}
+                        className="px-2 py-1 text-[10px]"
+                        title={disabled ? `당 자금 ${Math.round(party.funds)}억으로는 부족합니다` : `${amount}억을 캠페인 자금으로 전환`}
+                      >
+                        +{amount}억 지원
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    onClick={() => fund(Math.floor(party.funds))}
+                    disabled={party.funds < 1}
+                    className="px-2 py-1 text-[10px]"
+                    title="당 자금 전액을 캠페인 자금으로"
+                  >
+                    전액 ({Math.round(party.funds)}억)
+                  </Button>
+                </div>
+                <div className="mt-1 text-[9px] leading-relaxed text-slate-500">
+                  출마 선언 전에도 쓸 수 있습니다. 전환한 자금은 캠페인(유세·토론·광고)에 쓰이며, 대선 출마 조건의 캠페인 자금으로도 계산됩니다.
+                </div>
               </div>
 
               {e.playerRunning && (

@@ -118,7 +118,7 @@ function makeRegion(game: Partial<GameState>, defId: string, isPlayer: boolean):
     humanCapital: 100,
     cash: def.cash,
     debt: 0,
-    credit: 'A',
+    credit: 'AAA',
     monthlyIncome: def.income,
     monthlyCost: 0,
     netHistory: [],
@@ -1346,6 +1346,28 @@ function tickElections(game: GameState, abs: number, rng: Rng): boolean {
   return paused;
 }
 
+/** 당 자금 → 캠페인 자금 전환 금액 선택지 */
+export const CAMPAIGN_FUND_STEPS = [30, 100];
+
+/**
+ * 당 자금을 캠페인 자금으로 직접 전환한다.
+ * 출마 선언 전(대선 등록 기간)에도 쓸 수 있어, 모은 돈을 유세·광고에 먼저 쌓아둘 수 있다.
+ */
+export function fundCampaign(game: GameState, amount: number): { ok: boolean; reason?: string; message?: string } {
+  const e = game.currentElection;
+  if (!e) return { ok: false, reason: '진행 중인 선거가 없습니다' };
+  if (e.phase === 'done') return { ok: false, reason: '이미 개표가 끝난 선거입니다' };
+  const party = game.parties.find((p) => p.id === game.player.partyId)!;
+  const amt = Math.round(amount);
+  if (!Number.isFinite(amt) || amt <= 0) return { ok: false, reason: '지원 금액이 올바르지 않습니다' };
+  if (party.funds < amt) return { ok: false, reason: `당 자금 부족 (${Math.round(party.funds)}억 보유)` };
+  party.funds = Math.round((party.funds - amt) * 10) / 10;
+  e.campaignFunds = Math.round(e.campaignFunds + amt);
+  const label = e.kind === 'presidential' ? '대선' : '지방선거';
+  addNews(game, 'politics', `[선거] ${party.name}, ${label} 캠페인 자금 ${amt}억 지원.`);
+  return { ok: true, message: `당 자금 ${amt}억 → 캠페인 자금` };
+}
+
 export function declareCandidacy(game: GameState): { ok: boolean; reason?: string } {
   const e = game.currentElection;
   if (!e) return { ok: false, reason: '진행 중인 선거가 없습니다' };
@@ -1359,8 +1381,8 @@ export function declareCandidacy(game: GameState): { ok: boolean; reason?: strin
   e.playerRunning = true;
   e.phase = 'campaign';
   const party = game.parties.find((p) => p.id === game.player.partyId)!;
-  e.campaignFunds = Math.max(e.campaignFunds, Math.round(party.funds / 6));
-  const exists = e.candidates.some((c) => c.isPlayer);
+  // 공천 지원금 (당이 보태는 기본 선거자금) — 이미 모아둔 캠페인 자금에 더한다
+  e.campaignFunds = Math.round(e.campaignFunds + party.funds / (e.kind === 'presidential' ? 6 : 10));  const exists = e.candidates.some((c) => c.isPlayer);
   if (!exists) {
     e.candidates.push({
       id: 'player',

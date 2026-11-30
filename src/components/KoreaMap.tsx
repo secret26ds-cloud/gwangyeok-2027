@@ -166,7 +166,7 @@ export function KoreaMap({
         })()}
 
         {!compact && (
-          <text x="180" y="780" fontSize="12" fill="#64748B">
+          <text x="178" y="702" fontSize="11" fill="#64748B">
             색상 = 시장 정당 · 노란 테두리 = 내 도시
           </text>
         )}

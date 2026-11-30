@@ -7,6 +7,7 @@ import {
   declareCandidacy,
   demolishBuilding,
   firePolicy,
+  fundCampaign,
   outlawAction,
   presidentAction,
   reshuffleHand,
@@ -49,6 +50,7 @@ interface GameStore {
   reshuffle: () => void;
   choose: (uid: string, index: number) => void;
   campaign: (action: string) => void;
+  fundCampaign: (amount: number) => void;
   run: () => void;
   outlaw: (action: string) => void;
   president: (policyId: string, regionId?: string) => void;
@@ -194,6 +196,14 @@ export const useGame = create<GameStore>((set, get) => ({
     if (!game) return;
     const res = campaignAction(game, action);
     get().showToast(res.ok ? res.message ?? '완료' : res.reason ?? '실패');
+    set({ tick: get().tick + 1 });
+  },
+
+  fundCampaign: (amount) => {
+    const game = get().game;
+    if (!game) return;
+    const res = fundCampaign(game, amount);
+    get().showToast(res.ok ? res.message ?? '지원 완료' : res.reason ?? '지원 실패');
     set({ tick: get().tick + 1 });
   },
 

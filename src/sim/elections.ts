@@ -83,7 +83,7 @@ export function createLocalElection(game: GameState, dateDay: number): ElectionS
     phase: 'campaign',
     candidates,
     playerRunning: game.player.isIncumbent || game.player.awareness >= 20,
-    campaignFunds: Math.round((playerParty.funds / 10) * (playerParty.organization / 60)),
+    campaignFunds: game.player.isIncumbent || game.player.awareness >= 20 ? Math.round(playerParty.funds / 10) : 0,
     actionsUsed: {},
     campaignBonus: {},
   };
@@ -133,7 +133,7 @@ export function createPresidentialElection(game: GameState, dateDay: number): El
     phase: game.player.isPresident ? 'campaign' : 'upcoming',
     candidates,
     playerRunning: game.player.isPresident,
-    campaignFunds: Math.round(playerParty.funds / 6),
+    campaignFunds: game.player.isPresident ? Math.round(playerParty.funds / 6) : 0,
     actionsUsed: {},
     campaignBonus: {},
   };
@@ -150,14 +150,18 @@ export function eligibility(game: GameState): { ok: boolean; items: EligibilityI
   const p = game.player;
   const party = game.parties.find((x) => x.id === p.partyId);
   const funds = party?.funds ?? 0;
+  // 대선 캠페인에 바로 쓸 수 있는 돈 = 당 자금 + 이미 전환한 캠페인 자금
+  const e = game.currentElection;
+  const campaign = e && e.kind === 'presidential' && e.phase !== 'done' ? e.campaignFunds : 0;
+  const warChest = funds + campaign;
   const items: EligibilityItem[] = [
     { label: '나이', value: `${p.age}세`, need: `만 ${BALANCE.election.presAge}세 이상`, ok: p.age >= BALANCE.election.presAge },
     { label: '기탁금', value: `${Math.round(funds)}억`, need: `${BALANCE.election.presDeposit}억 이상 보유`, ok: funds >= BALANCE.election.presDeposit },
     {
       label: '캠페인 자금',
-      value: `${Math.round(funds)}억`,
-      need: `당 자금 ${BALANCE.election.campaignMin}억 이상`,
-      ok: funds >= BALANCE.election.campaignMin,
+      value: `${Math.round(warChest)}억${campaign > 0 ? ` (캠페인 ${Math.round(campaign)})` : ''}`,
+      need: `확보 ${BALANCE.election.campaignMin}억 이상`,
+      ok: warChest >= BALANCE.election.campaignMin,
     },
     { label: '당내 지지도', value: `${Math.round(party?.factionSupport ?? 0)}%`, need: '55% 이상', ok: (party?.factionSupport ?? 0) >= 55 },
     { label: '전국 인지도', value: `${Math.round(p.awareness)}`, need: '50 이상', ok: p.awareness >= 50 },
