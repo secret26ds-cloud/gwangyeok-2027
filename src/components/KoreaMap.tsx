@@ -61,14 +61,6 @@ export function KoreaMap({
           <text x={ULLEUNG_INSET.x + 8} y={ULLEUNG_INSET.y + 14} fontSize="9" fill="#7DD3FC">
             울릉·독도
           </text>
-          <line
-            x1={ULLEUNG_INSET.x + 60}
-            y1={ULLEUNG_INSET.y + 20}
-            x2={byId.ulleung.labelX}
-            y2={byId.ulleung.labelY - 8}
-            stroke="#38BDF833"
-            strokeDasharray="2 3"
-          />
         </g>
 
         {MAP_SHAPES.map((shape) => {
@@ -94,18 +86,38 @@ export function KoreaMap({
                 role="button"
                 aria-label={`${def?.name ?? shape.id} 선택`}
               />
-              <text
-                x={shape.labelX}
-                y={shape.labelY}
-                textAnchor="middle"
-                fontSize={shape.labelSize ?? 13}
-                fontWeight={isSelected || isPlayer ? 800 : 600}
-                fill="#F8FAFC"
-                pointerEvents="none"
-                style={{ paintOrder: 'stroke', stroke: '#0B1220AA', strokeWidth: 3 }}
-              >
-                {def?.short ?? shape.id}
-              </text>
+              {shape.small ? (
+                <g pointerEvents="none">
+                  <rect
+                    x={shape.labelX - ((def?.short.length ?? 2) * 5.6 + 6)}
+                    y={shape.labelY - 7}
+                    width={(def?.short.length ?? 2) * 11.2 + 12}
+                    height={14}
+                    rx={7}
+                    fill="#0B1220"
+                    fillOpacity={0.82}
+                    stroke={isSelected ? '#FDE68A' : color}
+                    strokeOpacity={0.75}
+                    strokeWidth={1}
+                  />
+                  <text x={shape.labelX} y={shape.labelY + 4} textAnchor="middle" fontSize={9} fontWeight={800} fill="#F8FAFC">
+                    {def?.short ?? shape.id}
+                  </text>
+                </g>
+              ) : (
+                <text
+                  x={shape.labelX}
+                  y={shape.labelY}
+                  textAnchor="middle"
+                  fontSize={shape.labelSize ?? 13}
+                  fontWeight={isSelected || isPlayer ? 800 : 600}
+                  fill="#F8FAFC"
+                  pointerEvents="none"
+                  style={{ paintOrder: 'stroke', stroke: '#0B1220AA', strokeWidth: 3 }}
+                >
+                  {def?.short ?? shape.id}
+                </text>
+              )}
               {!shape.small && (
                 <text
                   x={shape.labelX}
@@ -137,13 +149,7 @@ export function KoreaMap({
           );
         })()}
 
-        {/* 독도 */}
-        <g pointerEvents="none">
-          <circle cx={556} cy={150} r="2.2" fill="#93C5FD" />
-          <text x={556} y={142} fontSize="7" textAnchor="middle" fill="#93C5FD">
-            독도
-          </text>
-        </g>
+        {/* 독도 표식은 인셋 제목으로 대체 */}
 
         {!compact && (
           <text x="30" y="770" fontSize="11" fill="#64748B">

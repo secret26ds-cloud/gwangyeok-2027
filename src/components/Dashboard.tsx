@@ -40,7 +40,7 @@ export function Dashboard({ game }: { game: GameState }) {
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2 px-3 py-2.5 sm:grid-cols-6 sm:px-4">
-          <Stat label="인구" value={`${fmt(region.pop, 1)}만`} sub={`주거 ${fmt(region.housing, 0)}만`} tone={region.pop > region.housing ? 'warn' : 'default'} />
+          <Stat label="인구" value={`${fmt(region.pop, 1)}만`} sub={`주거 ${fmt(region.housing, 1)}만`} tone={region.pop > region.housing ? 'warn' : 'default'} />
           <Stat label="경제" value={region.economy.toFixed(0)} sub={`기반 ${infraScore(region).toFixed(0)}`} tone={region.economy >= 110 ? 'good' : 'default'} />
           <Stat label="치안" value={region.safety.toFixed(0)} tone={region.safety < 45 ? 'bad' : 'default'} />
           <Stat label="환경" value={region.env.toFixed(0)} tone={region.env < 45 ? 'bad' : region.env > 75 ? 'good' : 'default'} />
