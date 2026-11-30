@@ -99,7 +99,8 @@ describe('앱 렌더링 스모크 테스트', () => {
 
     // 정책 카드 발동
     const g = useGame.getState().game!;
-    g.player.politicalCapital = 60;
+    g.player.politicalCapital = 100;
+    g.regions.find((r) => r.id === 'sejong')!.cash = 5000;
     const handCard = g.hand[0];
     act(() => {
       useGame.getState().playCard(handCard);
